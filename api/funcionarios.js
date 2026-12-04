@@ -1,8 +1,12 @@
 import { neon } from '@neondatabase/serverless';
 import bcrypt from 'bcryptjs';
-import { MATRICULA_VALIDA, PIN_VALIDO, normalizarMatricula } from '../lib/ponto-regras.js';
 
 const sql = neon(process.env.DATABASE_URL);
+
+// Regras de validação
+const MATRICULA_VALIDA = /^[a-z0-9._-]{2,30}$/;
+const PIN_VALIDO = /^\d{4,8}$/;
+const normalizarMatricula = (valor) => String(valor || '').trim().toLowerCase();
 
 // Mesmo padrão de api/feedback.js: o verificador de admin só é carregado quando a rota o exige
 async function verificarAdmin(req, res) {
