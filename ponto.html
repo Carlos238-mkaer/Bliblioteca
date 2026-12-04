@@ -46,6 +46,10 @@
             <form id="passoLogin" onsubmit="consultar(event)" class="space-y-3">
                 <input type="text" id="matricula" required autocomplete="username" autocapitalize="none" placeholder="Matrícula" class="w-full text-sm p-2.5 rounded-lg border border-cream-200 focus:ring-2 focus:ring-sage-500/40 outline-none">
                 <input type="password" id="pin" required inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="current-password" placeholder="PIN" class="w-full text-sm p-2.5 rounded-lg border border-cream-200 focus:ring-2 focus:ring-sage-500/40 outline-none">
+                <label class="flex items-start gap-2 text-xs text-warmgray-700 cursor-pointer">
+                    <input type="checkbox" id="lembrar" checked class="mt-0.5">
+                    <span>Lembrar este aparelho — o aviso de ponto aparece sozinho quando eu abrir o site da biblioteca. <em>Marque só em aparelho que só você usa.</em></span>
+                </label>
                 <button type="submit" id="btnContinuar" class="w-full bg-sage-500 hover:bg-sage-600 text-white text-sm font-medium py-2.5 rounded-lg transition">Continuar</button>
             </form>
 
@@ -127,7 +131,10 @@
             btn.disabled = true;
             btn.textContent = 'Verificando...';
             try {
-                const dados = await chamar({ acao: 'consultar', ...credenciais });
+                const dados = await chamar({ acao: 'consultar', ...credenciais, lembrar: document.getElementById('lembrar').checked });
+                if (dados.aparelho_token) {
+                    try { localStorage.setItem('ponto_aparelho_token', dados.aparelho_token); } catch (e) {}
+                }
                 montarPassoBatida(dados);
             } catch (err) {
                 credenciais = null;
