@@ -1,5 +1,6 @@
 import { neon } from '@neondatabase/serverless';
 import bcrypt from 'bcryptjs';
+import { createHash, randomBytes } from 'node:crypto';
 
 const sql = neon(process.env.DATABASE_URL);
 
@@ -60,6 +61,11 @@ function ipPermitido(req) {
 
 // ---------- Rota ----------
 
+// Aparelhos vinculados (o funcionário entra uma vez com PIN e o aparelho "lembra")
+const DIAS_VALIDADE_APARELHO = 90;   // sem uso por 90 dias, pede o PIN de novo
+const MAX_APARELHOS = 5;             // por funcionário; o mais antigo sai quando passa disso
+const hashToken = (t) => createHash('sha256').update(String(t)).digest('hex');
+
 const MAX_TENTATIVAS = 5;
 const MINUTOS_BLOQUEIO = 15;
 const SEGUNDOS_ENTRE_BATIDAS = 60;
@@ -85,6 +91,27 @@ async function verificarAdmin(req, res) {
 
 // Confere matrícula + PIN. Devolve o funcionário, ou responde com o erro e devolve null.
 async function autenticarFuncionario(req, res) {
+  // Aparelho vinculado: o token guardado no navegador identifica o funcionário
+  const token = String((req.body || {}).token || '');
+  if (token) {
+    const [apar] = await sql`
+      SELECT f.id, f.nome, f.matricula, f.ativo, a.id AS aparelho_id
+      FROM aparelhos_ponto a
+      JOIN funcionarios f ON f.id = a.funcionario_id
+      WHERE a.token_hash = ${hashToken(token)}
+        AND a.ultimo_uso > now() - make_interval(days => ${DIAS_VALIDADE_APARELHO})
+    `;
+    if (!apar || !apar.ativo) {
+      res.status(401).json({
+        erro: 'Este aparelho não está mais vinculado. Entre com matrícula e PIN.',
+        codigo: 'aparelho_invalido'
+      });
+      return null;
+    }
+    await sql`UPDATE aparelhos_ponto SET ultimo_uso = now() WHERE id = ${apar.aparelho_id}`;
+    return apar;
+  }
+
   const matricula = normalizarMatricula((req.body || {}).matricula);
   const pin = String((req.body || {}).pin || '');
 
@@ -203,6 +230,13 @@ export default async function handler(req, res) {
       return res.status(201).json(novo);
     }
 
+    // ---------- Funcionário: desvincular este aparelho ----------
+    if (acao === 'desvincular') {
+      const token = String((req.body || {}).token || '');
+      if (token) await sql`DELETE FROM aparelhos_ponto WHERE token_hash = ${hashToken(token)}`;
+      return res.status(200).json({ ok: true });
+    }
+
     // ---------- Funcionário: consultar / registrar ----------
     if (!ipPermitido(req)) {
       return res.status(403).json({ erro: 'O ponto só pode ser registrado na rede da biblioteca.' });
@@ -214,10 +248,28 @@ export default async function handler(req, res) {
     const situacao = await situacaoDoFuncionario(func.id);
 
     if (acao === 'consultar') {
+      // Login com PIN + "lembrar este aparelho" -> entrega um token para o navegador guardar
+      let aparelho_token;
+      if ((req.body || {}).lembrar && !(req.body || {}).token) {
+        aparelho_token = randomBytes(32).toString('hex');
+        await sql`INSERT INTO aparelhos_ponto (funcionario_id, token_hash) VALUES (${func.id}, ${hashToken(aparelho_token)})`;
+        await sql`
+          DELETE FROM aparelhos_ponto
+          WHERE funcionario_id = ${func.id}
+            AND id NOT IN (
+              SELECT id FROM aparelhos_ponto WHERE funcionario_id = ${func.id}
+              ORDER BY ultimo_uso DESC LIMIT ${MAX_APARELHOS}
+            )
+        `;
+      }
+
       return res.status(200).json({
         funcionario: { nome: func.nome },
         hoje: situacao.hoje,
-        opcoes: situacao.opcoes.map(t => ({ tipo: t, rotulo: ROTULOS_PONTO[t] }))
+        opcoes: situacao.opcoes.map(t => ({ tipo: t, rotulo: ROTULOS_PONTO[t] })),
+        // O aviso automático só aparece quando o dia ainda não começou
+        mostrar_popup: situacao.hoje.length === 0 && situacao.opcoes.includes('entrada'),
+        aparelho_token
       });
     }
 
