@@ -63,12 +63,15 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'PATCH') {
-      const { id, ativo, pin } = req.body || {};
+      const { id, ativo, pin, revogar_aparelhos } = req.body || {};
       const funcionarioId = Number(id);
       if (!Number.isInteger(funcionarioId)) return res.status(400).json({ erro: 'Funcionário inválido' });
 
       if (typeof ativo === 'boolean') {
         await sql`UPDATE funcionarios SET ativo = ${ativo} WHERE id = ${funcionarioId}`;
+      }
+      if (revogar_aparelhos === true) {
+        await sql`DELETE FROM aparelhos_ponto WHERE funcionario_id = ${funcionarioId}`;
       }
       if (pin !== undefined) {
         if (!PIN_VALIDO.test(String(pin))) {
@@ -81,6 +84,7 @@ export default async function handler(req, res) {
           SET pin_hash = ${pin_hash}, tentativas = 0, bloqueado_ate = NULL
           WHERE id = ${funcionarioId}
         `;
+        await sql`DELETE FROM aparelhos_ponto WHERE funcionario_id = ${funcionarioId}`;
       }
       return res.status(200).json({ ok: true });
     }
