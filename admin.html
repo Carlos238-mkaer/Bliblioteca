@@ -135,6 +135,7 @@
             <button onclick="mudarAba('banners')" id="tabBtn-banners" class="tab-btn px-4 py-2 rounded-full font-medium bg-white border border-cream-200 text-warmgray-700 transition">Banners</button>
             <button onclick="mudarAba('secoes')" id="tabBtn-secoes" class="tab-btn px-4 py-2 rounded-full font-medium bg-white border border-cream-200 text-warmgray-700 transition">Seções</button>
             <button onclick="mudarAba('aparencia')" id="tabBtn-aparencia" class="tab-btn px-4 py-2 rounded-full font-medium bg-white border border-cream-200 text-warmgray-700 transition">Aparência</button>
+            <button onclick="mudarAba('ponto')" id="tabBtn-ponto" class="tab-btn px-4 py-2 rounded-full font-medium bg-white border border-cream-200 text-warmgray-700 transition">Ponto</button>
             <!-- Botão que leva ao Camaleão (página camaleao.html) -->
             <a href="camaleao.html" id="btnCamaleao" class="px-4 py-2 rounded-full font-medium bg-sage-500 hover:bg-sage-600 text-white transition inline-flex items-center gap-1.5 sm:ml-auto">🦎 <span>Camaleão</span> <span aria-hidden="true">→</span></a>
         </nav>
@@ -295,6 +296,80 @@
                 </div>
             </section>
 
+            <!-- Aba: Ponto eletrônico -->
+            <section id="aba-ponto" class="tab-content hidden">
+                <div class="flex items-center justify-between flex-wrap gap-2 mb-1">
+                    <h2 class="serif-font text-xl font-medium text-warmgray-800">Ponto eletrônico</h2>
+                    <a href="ponto.html" target="_blank" rel="noopener" class="text-xs text-sage-600 hover:underline inline-flex items-center gap-1">Abrir a página de ponto dos funcionários <span aria-hidden="true">↗</span></a>
+                </div>
+                <p class="text-xs text-warmgray-700 mb-4">Os funcionários batem o ponto em <strong>ponto.html</strong> com matrícula e PIN. O horário gravado é sempre o do servidor.</p>
+
+                <!-- Funcionários -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-8">
+                    <div class="bg-white rounded-2xl border border-cream-200 p-5 shadow-2xs">
+                        <h3 class="text-sm font-semibold text-warmgray-800 mb-3">Novo funcionário</h3>
+                        <form onsubmit="adicionarFuncionario(event)" class="space-y-3">
+                            <input type="text" id="funcNome" required placeholder="Nome" class="w-full text-xs p-2.5 rounded-lg border border-cream-200 focus:ring-2 focus:ring-sage-500/40 outline-none">
+                            <input type="text" id="funcMatricula" required placeholder="Matrícula (ex: ana01)" autocapitalize="none" class="w-full text-xs p-2.5 rounded-lg border border-cream-200 focus:ring-2 focus:ring-sage-500/40 outline-none">
+                            <input type="text" id="funcPin" required inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" placeholder="PIN (4 a 8 números)" class="w-full text-xs p-2.5 rounded-lg border border-cream-200 focus:ring-2 focus:ring-sage-500/40 outline-none">
+                            <button type="submit" class="w-full bg-sage-500 hover:bg-sage-600 text-white text-xs font-medium py-2.5 rounded-lg transition">Cadastrar</button>
+                            <p id="funcMsg" class="hidden text-xs text-center"></p>
+                        </form>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-cream-200 p-5 shadow-2xs">
+                        <h3 class="text-sm font-semibold text-warmgray-800 mb-3">Funcionários</h3>
+                        <div id="funcionariosList" class="space-y-2">
+                            <p class="text-xs text-gray-400 text-center">A carregar...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Relatório -->
+                <h3 class="serif-font text-lg font-medium text-warmgray-800 mb-3">Registros</h3>
+                <div class="flex flex-wrap items-end gap-3 mb-3">
+                    <label class="text-xs text-warmgray-700">De<br><input type="date" id="pontoDe" class="mt-1 text-xs p-2 rounded-lg border border-cream-200 outline-none"></label>
+                    <label class="text-xs text-warmgray-700">Até<br><input type="date" id="pontoAte" class="mt-1 text-xs p-2 rounded-lg border border-cream-200 outline-none"></label>
+                    <label class="text-xs text-warmgray-700">Funcionário<br><select id="pontoFiltroFunc" class="mt-1 text-xs p-2 rounded-lg border border-cream-200 outline-none"><option value="">Todos</option></select></label>
+                    <button type="button" onclick="carregarRegistrosPonto()" class="text-xs bg-sage-500 hover:bg-sage-600 text-white font-medium px-4 py-2 rounded-lg transition">Filtrar</button>
+                    <button type="button" onclick="exportarPontoCsv()" class="text-xs bg-white hover:bg-cream-50 border border-cream-200 text-warmgray-700 font-medium px-4 py-2 rounded-lg transition">Exportar CSV</button>
+                </div>
+                <div class="bg-white rounded-xl border border-cream-200 overflow-x-auto shadow-2xs mb-8">
+                    <table class="w-full text-xs text-left">
+                        <thead class="bg-cream-100 text-warmgray-700">
+                            <tr>
+                                <th class="px-4 py-2.5 font-semibold">Funcionário</th>
+                                <th class="px-4 py-2.5 font-semibold">Data</th>
+                                <th class="px-4 py-2.5 font-semibold">Batidas</th>
+                                <th class="px-4 py-2.5 font-semibold">Total</th>
+                                <th class="px-4 py-2.5 font-semibold">Situação</th>
+                            </tr>
+                        </thead>
+                        <tbody id="pontoTableBody">
+                            <tr><td colspan="5" class="px-4 py-6 text-center text-gray-400">A carregar...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Lançamento manual -->
+                <div class="bg-white rounded-2xl border border-cream-200 p-5 shadow-2xs max-w-md">
+                    <h3 class="text-sm font-semibold text-warmgray-800 mb-1">Lançamento manual</h3>
+                    <p class="text-xs text-warmgray-700 mb-3">Para esquecimentos ou correções. Fica marcado como lançado pelo administrador, com a justificativa.</p>
+                    <form onsubmit="lancarPontoManual(event)" class="space-y-3">
+                        <select id="manualFunc" required class="w-full text-xs p-2.5 rounded-lg border border-cream-200 outline-none"></select>
+                        <select id="manualTipo" required class="w-full text-xs p-2.5 rounded-lg border border-cream-200 outline-none">
+                            <option value="entrada">Entrada</option>
+                            <option value="saida_intervalo">Saída para intervalo</option>
+                            <option value="volta_intervalo">Volta do intervalo</option>
+                            <option value="saida">Saída</option>
+                        </select>
+                        <input type="datetime-local" id="manualQuando" required class="w-full text-xs p-2.5 rounded-lg border border-cream-200 outline-none">
+                        <input type="text" id="manualJustificativa" required placeholder="Justificativa (ex: esqueceu de bater a saída)" class="w-full text-xs p-2.5 rounded-lg border border-cream-200 focus:ring-2 focus:ring-sage-500/40 outline-none">
+                        <button type="submit" class="w-full bg-sage-500 hover:bg-sage-600 text-white text-xs font-medium py-2.5 rounded-lg transition">Lançar</button>
+                        <p id="manualMsg" class="hidden text-xs text-center"></p>
+                    </form>
+                </div>
+            </section>
+
             <!-- Aba: Aparência -->
             <section id="aba-aparencia" class="tab-content hidden">
                 <h2 class="serif-font text-xl font-medium text-warmgray-800 mb-1">Aparência do site</h2>
@@ -432,6 +507,7 @@
             carregarAparencia();
             carregarBannersAdmin();
             carregarSecoes();
+            carregarPonto();
         }
 
         function mostrarTelaLogin(mensagem) {
@@ -528,6 +604,228 @@
             } catch (e) {
                 console.warn('Não foi possível restaurar a sessão:', e.message || e);
             }
+        }
+
+        // ---------- Ponto eletrônico ----------
+        const FUSO_PONTO = 'America/Sao_Paulo';
+        const ROTULOS_PONTO = { entrada: 'Entrada', saida_intervalo: 'Saída p/ intervalo', volta_intervalo: 'Volta do intervalo', saida: 'Saída' };
+        let funcionariosPontoCache = [];
+        let resumoPontoCache = [];
+
+        const dataSp = iso => new Date(iso).toLocaleDateString('en-CA', { timeZone: FUSO_PONTO });
+        const horaSp = iso => new Date(iso).toLocaleTimeString('pt-BR', { timeZone: FUSO_PONTO, hour: '2-digit', minute: '2-digit' });
+        const dataBr = ymd => ymd.split('-').reverse().join('/');
+        function duracaoPonto(ms) {
+            const min = Math.round(ms / 60000);
+            return `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`;
+        }
+
+        function avisoPonto(id, texto, ok) {
+            const el = document.getElementById(id);
+            el.textContent = texto;
+            el.className = 'text-xs text-center ' + (ok ? 'text-sage-600' : 'text-red-500');
+        }
+
+        async function carregarPonto() {
+            const hoje = dataSp(new Date().toISOString());
+            const de = document.getElementById('pontoDe');
+            const ate = document.getElementById('pontoAte');
+            if (!de.value) de.value = hoje.slice(0, 8) + '01';
+            if (!ate.value) ate.value = hoje;
+            await carregarFuncionariosPonto();
+            await carregarRegistrosPonto();
+        }
+
+        async function carregarFuncionariosPonto() {
+            const lista = document.getElementById('funcionariosList');
+            try {
+                const resp = await chamarApiAdmin('/api/funcionarios');
+                funcionariosPontoCache = await lerRespostaApi(resp);
+                if (!Array.isArray(funcionariosPontoCache)) throw new Error('O servidor não devolveu a lista de funcionários.');
+
+                lista.innerHTML = funcionariosPontoCache.length === 0
+                    ? '<p class="text-xs text-gray-400 text-center">Nenhum funcionário cadastrado.</p>'
+                    : funcionariosPontoCache.map(f => `
+                        <div class="flex items-center justify-between gap-2 text-xs border border-cream-200 rounded-lg px-3 py-2 ${f.ativo ? '' : 'opacity-60'}">
+                            <div class="min-w-0">
+                                <p class="font-medium text-warmgray-800 truncate">${escapeHtml(f.nome)}</p>
+                                <p class="text-gray-500">${escapeHtml(f.matricula)}${f.ativo ? '' : ' · inativo'}</p>
+                            </div>
+                            <div class="flex gap-1.5 shrink-0">
+                                <button type="button" onclick="redefinirPinFuncionario(${Number(f.id)})" class="px-2.5 py-1 rounded-full bg-white border border-cream-200 hover:bg-cream-50">Novo PIN</button>
+                                <button type="button" onclick="alternarFuncionario(${Number(f.id)}, ${f.ativo ? 'false' : 'true'})" class="px-2.5 py-1 rounded-full bg-white border border-cream-200 hover:bg-cream-50">${f.ativo ? 'Desativar' : 'Ativar'}</button>
+                            </div>
+                        </div>`).join('');
+
+                const ativos = funcionariosPontoCache.filter(f => f.ativo);
+                const opcoes = ativos.map(f => `<option value="${Number(f.id)}">${escapeHtml(f.nome)}</option>`).join('');
+                document.getElementById('manualFunc').innerHTML = opcoes;
+                const filtro = document.getElementById('pontoFiltroFunc');
+                const atual = filtro.value;
+                filtro.innerHTML = '<option value="">Todos</option>' +
+                    funcionariosPontoCache.map(f => `<option value="${Number(f.id)}">${escapeHtml(f.nome)}</option>`).join('');
+                filtro.value = atual;
+            } catch (err) {
+                lista.innerHTML = mensagemErroAba('Não foi possível carregar os funcionários.', err);
+            }
+        }
+
+        async function adicionarFuncionario(e) {
+            e.preventDefault();
+            try {
+                const resp = await chamarApiAdmin('/api/funcionarios', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        nome: document.getElementById('funcNome').value.trim(),
+                        matricula: document.getElementById('funcMatricula').value.trim(),
+                        pin: document.getElementById('funcPin').value.trim()
+                    })
+                });
+                await lerRespostaApi(resp);
+                e.target.reset();
+                avisoPonto('funcMsg', 'Funcionário cadastrado. Entregue a matrícula e o PIN a ele.', true);
+                await carregarFuncionariosPonto();
+            } catch (err) {
+                avisoPonto('funcMsg', err.message, false);
+            }
+        }
+
+        async function alternarFuncionario(id, ativo) {
+            try {
+                const resp = await chamarApiAdmin('/api/funcionarios', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id, ativo })
+                });
+                await lerRespostaApi(resp);
+                await carregarFuncionariosPonto();
+            } catch (err) { alert(err.message); }
+        }
+
+        async function redefinirPinFuncionario(id) {
+            const pin = prompt('Novo PIN (4 a 8 números):');
+            if (pin === null) return;
+            try {
+                const resp = await chamarApiAdmin('/api/funcionarios', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id, pin: pin.trim() })
+                });
+                await lerRespostaApi(resp);
+                alert('PIN atualizado.');
+            } catch (err) { alert(err.message); }
+        }
+
+        // Agrupa as batidas por funcionário + dia e soma as horas trabalhadas
+        function resumirPonto(registros) {
+            const grupos = new Map();
+            for (const r of registros) {
+                const dia = dataSp(r.registrado_em);
+                const chave = `${r.funcionario_id}|${dia}`;
+                if (!grupos.has(chave)) grupos.set(chave, { nome: r.nome, dia, batidas: [] });
+                grupos.get(chave).batidas.push(r);
+            }
+            const linhas = [];
+            for (const g of grupos.values()) {
+                g.batidas.sort((a, b) => new Date(a.registrado_em) - new Date(b.registrado_em));
+                let aberto = null, total = 0, completo = true;
+                for (const b of g.batidas) {
+                    const t = new Date(b.registrado_em).getTime();
+                    if (b.tipo === 'entrada' || b.tipo === 'volta_intervalo') {
+                        if (aberto !== null) completo = false;
+                        aberto = t;
+                    } else if (aberto === null) {
+                        completo = false;
+                    } else {
+                        total += t - aberto;
+                        aberto = null;
+                    }
+                }
+                // Dia só está completo se a última batida foi a saída final
+                if (aberto !== null || g.batidas[g.batidas.length - 1].tipo !== 'saida') completo = false;
+                linhas.push({ ...g, total, completo });
+            }
+            linhas.sort((a, b) => a.nome.localeCompare(b.nome) || b.dia.localeCompare(a.dia));
+            return linhas;
+        }
+
+        async function carregarRegistrosPonto() {
+            const corpo = document.getElementById('pontoTableBody');
+            const de = document.getElementById('pontoDe').value;
+            const ate = document.getElementById('pontoAte').value;
+            const func = document.getElementById('pontoFiltroFunc').value;
+            try {
+                const params = new URLSearchParams({ de, ate });
+                if (func) params.set('funcionario_id', func);
+                const resp = await chamarApiAdmin('/api/ponto?' + params.toString());
+                const registros = await lerRespostaApi(resp);
+                if (!Array.isArray(registros)) throw new Error('O servidor não devolveu os registros.');
+
+                resumoPontoCache = resumirPonto(registros);
+                corpo.innerHTML = resumoPontoCache.length === 0
+                    ? '<tr><td colspan="5" class="px-4 py-6 text-center text-gray-400">Nenhum registro neste período.</td></tr>'
+                    : resumoPontoCache.map(l => {
+                        const batidas = l.batidas.map(b => {
+                            const manual = b.origem === 'admin';
+                            const titulo = `${ROTULOS_PONTO[b.tipo]}${manual ? ' (lançado pelo admin: ' + (b.justificativa || '') + ')' : ''}`;
+                            return `<span title="${escapeHtml(titulo)}" class="inline-block mr-2 tabular-nums">${horaSp(b.registrado_em)}${manual ? '✎' : ''}</span>`;
+                        }).join('');
+                        return `<tr class="border-t border-cream-200">
+                            <td class="px-4 py-2.5 font-medium text-warmgray-800">${escapeHtml(l.nome)}</td>
+                            <td class="px-4 py-2.5">${dataBr(l.dia)}</td>
+                            <td class="px-4 py-2.5">${batidas}</td>
+                            <td class="px-4 py-2.5 tabular-nums">${duracaoPonto(l.total)}</td>
+                            <td class="px-4 py-2.5">${l.completo
+                                ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Completo</span>'
+                                : '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">Incompleto</span>'}</td>
+                        </tr>`;
+                    }).join('');
+            } catch (err) {
+                corpo.innerHTML = `<tr><td colspan="5" class="px-4 py-6">${mensagemErroAba('Não foi possível carregar o ponto.', err)}</td></tr>`;
+            }
+        }
+
+        async function lancarPontoManual(e) {
+            e.preventDefault();
+            try {
+                const quando = new Date(document.getElementById('manualQuando').value);
+                if (isNaN(quando)) throw new Error('Informe a data e a hora.');
+                const resp = await chamarApiAdmin('/api/ponto', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        acao: 'manual',
+                        funcionario_id: Number(document.getElementById('manualFunc').value),
+                        tipo: document.getElementById('manualTipo').value,
+                        registrado_em: quando.toISOString(),
+                        justificativa: document.getElementById('manualJustificativa').value.trim()
+                    })
+                });
+                await lerRespostaApi(resp);
+                e.target.reset();
+                avisoPonto('manualMsg', 'Lançamento registrado.', true);
+                await carregarRegistrosPonto();
+            } catch (err) {
+                avisoPonto('manualMsg', err.message, false);
+            }
+        }
+
+        // CSV com ";" e BOM para abrir direto no Excel em português
+        function exportarPontoCsv() {
+            const campo = v => `"${String(v).replace(/"/g, '""')}"`;
+            const linhas = [['Funcionário', 'Data', 'Batidas', 'Total', 'Situação'].map(campo).join(';')];
+            resumoPontoCache.forEach(l => linhas.push([
+                l.nome, dataBr(l.dia),
+                l.batidas.map(b => `${horaSp(b.registrado_em)} ${ROTULOS_PONTO[b.tipo]}`).join(' | '),
+                duracaoPonto(l.total), l.completo ? 'Completo' : 'Incompleto'
+            ].map(campo).join(';')));
+            const blob = new Blob(['\ufeff' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `ponto_${document.getElementById('pontoDe').value}_${document.getElementById('pontoAte').value}.csv`;
+            a.click();
+            URL.revokeObjectURL(a.href);
         }
 
         // ---------- Abas ----------
