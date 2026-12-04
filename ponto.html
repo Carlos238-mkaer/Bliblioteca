@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Ponto Eletrônico - Biblioteca Digital</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        sage: { 50: '#f4f7f4', 100: '#e3ebe3', 200: '#c7d7c7', 500: '#7a9e7e', 600: '#5c7f60', 800: '#384d3b' },
+                        cream: { 50: '#fdfbf7', 100: '#f7f3eb', 200: '#eee5d8' },
+                        warmgray: { 700: '#4a4846', 800: '#2d2b2a' }
+                    },
+                    fontFamily: { sans: ['Inter', 'sans-serif'], serif: ['Playfair Display', 'serif'] }
+                }
+            }
+        }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,400&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #fdfbf7; color: #4a4846; }
+        .serif-font { font-family: 'Playfair Display', serif; }
+        .tabular { font-variant-numeric: tabular-nums; }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <main class="w-full max-w-sm">
+        <div class="text-center mb-6">
+            <div class="w-12 h-12 bg-sage-100 text-sage-600 rounded-full flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="clock" class="w-6 h-6"></i>
+            </div>
+            <h1 class="serif-font text-2xl font-medium text-warmgray-800">Ponto Eletrônico</h1>
+            <p id="relogio" class="tabular text-4xl font-semibold text-sage-800 mt-2">--:--:--</p>
+            <p id="dataHoje" class="text-xs text-warmgray-700 mt-1"></p>
+        </div>
+
+        <div class="bg-white rounded-2xl border border-cream-200 p-6 shadow-sm">
+
+            <!-- Passo 1: identificação -->
+            <form id="passoLogin" onsubmit="consultar(event)" class="space-y-3">
+                <input type="text" id="matricula" required autocomplete="username" autocapitalize="none" placeholder="Matrícula" class="w-full text-sm p-2.5 rounded-lg border border-cream-200 focus:ring-2 focus:ring-sage-500/40 outline-none">
+                <input type="password" id="pin" required inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="current-password" placeholder="PIN" class="w-full text-sm p-2.5 rounded-lg border border-cream-200 focus:ring-2 focus:ring-sage-500/40 outline-none">
+                <button type="submit" id="btnContinuar" class="w-full bg-sage-500 hover:bg-sage-600 text-white text-sm font-medium py-2.5 rounded-lg transition">Continuar</button>
+            </form>
+
+            <!-- Passo 2: escolher a batida -->
+            <div id="passoBatida" class="hidden">
+                <p class="text-sm text-warmgray-800">Olá, <strong id="nomeFuncionario"></strong>!</p>
+                <div id="batidasHoje" class="mt-3 mb-4 text-xs text-warmgray-700 space-y-1"></div>
+                <div id="opcoesBatida" class="space-y-2"></div>
+                <button type="button" onclick="reiniciar()" class="w-full text-xs text-warmgray-700 hover:text-sage-600 mt-4">Cancelar</button>
+            </div>
+
+            <!-- Passo 3: confirmação -->
+            <div id="passoOk" class="hidden text-center">
+                <div class="w-12 h-12 bg-sage-100 text-sage-600 rounded-full flex items-center justify-center mx-auto mb-3">
+                    <i data-lucide="check" class="w-6 h-6"></i>
+                </div>
+                <p class="text-sm text-warmgray-800"><strong id="okNome"></strong></p>
+                <p id="okTexto" class="text-lg font-semibold text-sage-800 mt-1"></p>
+                <p class="text-xs text-warmgray-700 mt-3">Esta tela volta ao início sozinha.</p>
+            </div>
+
+            <p id="erro" class="hidden text-xs text-red-500 mt-3 text-center"></p>
+        </div>
+
+        <p class="text-center mt-4"><a href="index.html" class="text-xs text-warmgray-700 hover:text-sage-600">← Voltar ao site</a></p>
+    </main>
+
+    <script>
+        lucide.createIcons();
+        const FUSO = 'America/Sao_Paulo';
+
+        // O relógio é só visual: o horário gravado é sempre o do servidor
+        function atualizarRelogio() {
+            const agora = new Date();
+            document.getElementById('relogio').textContent = agora.toLocaleTimeString('pt-BR', { timeZone: FUSO });
+            document.getElementById('dataHoje').textContent = agora.toLocaleDateString('pt-BR', { timeZone: FUSO, weekday: 'long', day: 'numeric', month: 'long' });
+        }
+        atualizarRelogio();
+        setInterval(atualizarRelogio, 1000);
+
+        // Credenciais ficam só em memória, enquanto o funcionário escolhe a batida
+        let credenciais = null;
+        let timerReinicio = null;
+
+        function mostrarPasso(id) {
+            ['passoLogin', 'passoBatida', 'passoOk'].forEach(p => document.getElementById(p).classList.toggle('hidden', p !== id));
+            mostrarErro('');
+        }
+
+        function mostrarErro(msg) {
+            const el = document.getElementById('erro');
+            el.textContent = msg;
+            el.classList.toggle('hidden', !msg);
+        }
+
+        function hora(iso) {
+            return new Date(iso).toLocaleTimeString('pt-BR', { timeZone: FUSO, hour: '2-digit', minute: '2-digit' });
+        }
+
+        async function chamar(corpo) {
+            const resp = await fetch('/api/ponto', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(corpo)
+            });
+            let dados = null;
+            try { dados = await resp.json(); } catch (e) {}
+            if (!resp.ok) throw new Error((dados && dados.erro) || 'Não foi possível falar com o servidor.');
+            return dados;
+        }
+
+        async function consultar(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btnContinuar');
+            credenciais = {
+                matricula: document.getElementById('matricula').value.trim(),
+                pin: document.getElementById('pin').value
+            };
+            btn.disabled = true;
+            btn.textContent = 'Verificando...';
+            try {
+                const dados = await chamar({ acao: 'consultar', ...credenciais });
+                montarPassoBatida(dados);
+            } catch (err) {
+                credenciais = null;
+                mostrarErro(err.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Continuar';
+            }
+        }
+
+        function montarPassoBatida(dados) {
+            document.getElementById('nomeFuncionario').textContent = dados.funcionario.nome;
+
+            const hojeEl = document.getElementById('batidasHoje');
+            hojeEl.replaceChildren();
+            if (dados.hoje.length) {
+                const titulo = document.createElement('p');
+                titulo.className = 'font-semibold';
+                titulo.textContent = 'Hoje:';
+                hojeEl.appendChild(titulo);
+                const rotulos = { entrada: 'Entrada', saida_intervalo: 'Saída p/ intervalo', volta_intervalo: 'Volta do intervalo', saida: 'Saída' };
+                dados.hoje.forEach(b => {
+                    const linha = document.createElement('p');
+                    linha.className = 'tabular';
+                    linha.textContent = `${hora(b.registrado_em)} — ${rotulos[b.tipo] || b.tipo}`;
+                    hojeEl.appendChild(linha);
+                });
+            }
+
+            const opcoesEl = document.getElementById('opcoesBatida');
+            opcoesEl.replaceChildren();
+            dados.opcoes.forEach((op, i) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = op.rotulo;
+                btn.className = (i === 0
+                    ? 'bg-sage-500 hover:bg-sage-600 text-white'
+                    : 'bg-white hover:bg-cream-50 border border-cream-200 text-warmgray-700')
+                    + ' w-full text-sm font-medium py-3 rounded-lg transition disabled:opacity-60';
+                btn.onclick = () => registrar(op.tipo, btn);
+                opcoesEl.appendChild(btn);
+            });
+            mostrarPasso('passoBatida');
+        }
+
+        async function registrar(tipo, btn) {
+            document.querySelectorAll('#opcoesBatida button').forEach(b => b.disabled = true);
+            try {
+                const dados = await chamar({ acao: 'registrar', tipo, ...credenciais });
+                document.getElementById('okNome').textContent = dados.funcionario.nome;
+                document.getElementById('okTexto').textContent = `${dados.registro.rotulo} às ${hora(dados.registro.registrado_em)}`;
+                credenciais = null;
+                mostrarPasso('passoOk');
+                timerReinicio = setTimeout(reiniciar, 6000);
+            } catch (err) {
+                document.querySelectorAll('#opcoesBatida button').forEach(b => b.disabled = false);
+                mostrarErro(err.message);
+            }
+        }
+
+        function reiniciar() {
+            clearTimeout(timerReinicio);
+            credenciais = null;
+            document.getElementById('passoLogin').reset();
+            mostrarPasso('passoLogin');
+            document.getElementById('matricula').focus();
+        }
+    </script>
+</body>
+</html>
