@@ -302,7 +302,7 @@
                     <h2 class="serif-font text-xl font-medium text-warmgray-800">Ponto eletrônico</h2>
                     <a href="ponto.html" target="_blank" rel="noopener" class="text-xs text-sage-600 hover:underline inline-flex items-center gap-1">Abrir a página de ponto dos funcionários <span aria-hidden="true">↗</span></a>
                 </div>
-                <p class="text-xs text-warmgray-700 mb-4">Os funcionários batem o ponto em <strong>ponto.html</strong> com matrícula e PIN. O horário gravado é sempre o do servidor.</p>
+                <p class="text-xs text-warmgray-700 mb-4">Na primeira vez o funcionário entra em <strong>ponto.html</strong> com matrícula e PIN e vincula o aparelho; depois o aviso de ponto aparece sozinho no site. O horário gravado é sempre o do servidor.</p>
 
                 <!-- Funcionários -->
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-8">
@@ -653,6 +653,7 @@
                             </div>
                             <div class="flex gap-1.5 shrink-0">
                                 <button type="button" onclick="redefinirPinFuncionario(${Number(f.id)})" class="px-2.5 py-1 rounded-full bg-white border border-cream-200 hover:bg-cream-50">Novo PIN</button>
+                                <button type="button" onclick="desvincularAparelhosFuncionario(${Number(f.id)})" class="px-2.5 py-1 rounded-full bg-white border border-cream-200 hover:bg-cream-50" title="Faz o aviso automático parar de aparecer nos aparelhos deste funcionário">Desvincular aparelhos</button>
                                 <button type="button" onclick="alternarFuncionario(${Number(f.id)}, ${f.ativo ? 'false' : 'true'})" class="px-2.5 py-1 rounded-full bg-white border border-cream-200 hover:bg-cream-50">${f.ativo ? 'Desativar' : 'Ativar'}</button>
                             </div>
                         </div>`).join('');
@@ -700,6 +701,19 @@
                 });
                 await lerRespostaApi(resp);
                 await carregarFuncionariosPonto();
+            } catch (err) { alert(err.message); }
+        }
+
+        async function desvincularAparelhosFuncionario(id) {
+            if (!confirm('Desvincular todos os aparelhos deste funcionário? Ele precisará entrar de novo com matrícula e PIN para o aviso voltar.')) return;
+            try {
+                const resp = await chamarApiAdmin('/api/funcionarios', {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id, revogar_aparelhos: true })
+                });
+                await lerRespostaApi(resp);
+                alert('Aparelhos desvinculados.');
             } catch (err) { alert(err.message); }
         }
 
