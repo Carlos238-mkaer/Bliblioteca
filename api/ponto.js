@@ -1,0 +1,199 @@
+import { neon } from '@neondatabase/serverless';
+import bcrypt from 'bcryptjs';
+import {
+  FUSO_PONTO, TIPOS_PONTO, ROTULOS_PONTO,
+  opcoesPermitidas, ultimoTipoValido,
+  normalizarMatricula, ipDaRequisicao, ipPermitido
+} from '../lib/ponto-regras.js';
+
+const sql = neon(process.env.DATABASE_URL);
+
+const MAX_TENTATIVAS = 5;
+const MINUTOS_BLOQUEIO = 15;
+const SEGUNDOS_ENTRE_BATIDAS = 60;
+
+// Hash de mentira: comparamos contra ele quando a matrícula não existe, para que
+// "matrícula inexistente" e "PIN errado" demorem o mesmo tempo e deem a mesma resposta.
+const HASH_FALSO = '$2a$10$Mt9butFwZtsaLthyz6ravemzy48B2iL2OAivUxWrpPeT1w4nyefyS';
+
+async function verificarAdmin(req, res) {
+  try {
+    const { exigirAdmin } = await import('../lib/auth-admin.js');
+    return await exigirAdmin(req, res);
+  } catch (e) {
+    console.error('Falha ao carregar lib/auth-admin.js:', e);
+    res.status(500).json({
+      erro: 'O verificador de administrador não pôde ser carregado no servidor',
+      codigo: 'verificador_indisponivel',
+      detalhe: e.message
+    });
+    return false;
+  }
+}
+
+// Confere matrícula + PIN. Devolve o funcionário, ou responde com o erro e devolve null.
+async function autenticarFuncionario(req, res) {
+  const matricula = normalizarMatricula((req.body || {}).matricula);
+  const pin = String((req.body || {}).pin || '');
+
+  if (!matricula || !pin) {
+    res.status(400).json({ erro: 'Informe a matrícula e o PIN' });
+    return null;
+  }
+
+  const [func] = await sql`
+    SELECT id, nome, matricula, pin_hash, ativo, bloqueado_ate
+    FROM funcionarios WHERE matricula = ${matricula}
+  `;
+
+  if (func && func.bloqueado_ate && new Date(func.bloqueado_ate) > new Date()) {
+    const minutos = Math.ceil((new Date(func.bloqueado_ate) - new Date()) / 60000);
+    res.status(429).json({ erro: `Muitas tentativas erradas. Tente de novo em ${minutos} min ou peça ao administrador para redefinir o PIN.` });
+    return null;
+  }
+
+  const pinCorreto = await bcrypt.compare(pin, func ? func.pin_hash : HASH_FALSO);
+
+  if (!func || !func.ativo || !pinCorreto) {
+    if (func && func.ativo) {
+      await sql`
+        UPDATE funcionarios SET
+          tentativas = CASE WHEN tentativas + 1 >= ${MAX_TENTATIVAS} THEN 0 ELSE tentativas + 1 END,
+          bloqueado_ate = CASE WHEN tentativas + 1 >= ${MAX_TENTATIVAS}
+                               THEN now() + make_interval(mins => ${MINUTOS_BLOQUEIO})
+                               ELSE bloqueado_ate END
+        WHERE id = ${func.id}
+      `;
+    }
+    res.status(401).json({ erro: 'Matrícula ou PIN incorretos' });
+    return null;
+  }
+
+  await sql`UPDATE funcionarios SET tentativas = 0, bloqueado_ate = NULL WHERE id = ${func.id} AND tentativas > 0`;
+  return func;
+}
+
+async function situacaoDoFuncionario(funcionarioId) {
+  const [ultima] = await sql`
+    SELECT tipo, registrado_em FROM registros_ponto
+    WHERE funcionario_id = ${funcionarioId}
+    ORDER BY registrado_em DESC LIMIT 1
+  `;
+  const hoje = await sql`
+    SELECT tipo, registrado_em FROM registros_ponto
+    WHERE funcionario_id = ${funcionarioId}
+      AND (registrado_em AT TIME ZONE ${FUSO_PONTO})::date = (now() AT TIME ZONE ${FUSO_PONTO})::date
+    ORDER BY registrado_em
+  `;
+  return { ultima, hoje, opcoes: opcoesPermitidas(ultimoTipoValido(ultima)) };
+}
+
+export default async function handler(req, res) {
+  try {
+    // ---------- Administrador: relatório de batidas ----------
+    if (req.method === 'GET') {
+      if (!(await verificarAdmin(req, res))) return;
+
+      const hojeSp = new Date().toLocaleDateString('en-CA', { timeZone: FUSO_PONTO });
+      const trintaDias = new Date(Date.now() - 30 * 864e5).toLocaleDateString('en-CA', { timeZone: FUSO_PONTO });
+      const ehData = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+
+      let de = ehData(req.query.de) ? req.query.de : trintaDias;
+      let ate = ehData(req.query.ate) ? req.query.ate : hojeSp;
+      const dias = (new Date(ate) - new Date(de)) / 864e5;
+      if (dias < 0 || dias > 93) {
+        return res.status(400).json({ erro: 'Escolha um período de até 93 dias' });
+      }
+      const funcionarioId = Number.isInteger(Number(req.query.funcionario_id)) && req.query.funcionario_id
+        ? Number(req.query.funcionario_id) : null;
+
+      const registros = await sql`
+        SELECT r.id, r.funcionario_id, f.nome, f.matricula, r.tipo, r.registrado_em,
+               r.origem, r.justificativa
+        FROM registros_ponto r
+        JOIN funcionarios f ON f.id = r.funcionario_id
+        WHERE (r.registrado_em AT TIME ZONE ${FUSO_PONTO})::date BETWEEN ${de}::date AND ${ate}::date
+          AND (${funcionarioId}::bigint IS NULL OR r.funcionario_id = ${funcionarioId}::bigint)
+        ORDER BY f.nome, r.registrado_em
+      `;
+      return res.status(200).json(registros);
+    }
+
+    if (req.method !== 'POST') {
+      return res.status(405).json({ erro: 'Método não permitido' });
+    }
+
+    const acao = (req.body || {}).acao;
+
+    // ---------- Administrador: lançamento manual (esquecimento, correção) ----------
+    if (acao === 'manual') {
+      if (!(await verificarAdmin(req, res))) return;
+
+      const { funcionario_id, tipo, registrado_em, justificativa } = req.body;
+      const quando = new Date(registrado_em);
+      const funcId = Number(funcionario_id);
+
+      if (!Number.isInteger(funcId) || !TIPOS_PONTO.includes(tipo) || isNaN(quando)) {
+        return res.status(400).json({ erro: 'Dados inválidos' });
+      }
+      if (!String(justificativa || '').trim()) {
+        return res.status(400).json({ erro: 'Informe a justificativa do lançamento manual' });
+      }
+      if (quando.getTime() > Date.now() + 5 * 60000) {
+        return res.status(400).json({ erro: 'A data não pode estar no futuro' });
+      }
+
+      const [novo] = await sql`
+        INSERT INTO registros_ponto (funcionario_id, tipo, registrado_em, origem, justificativa)
+        VALUES (${funcId}, ${tipo}, ${quando.toISOString()}, 'admin', ${String(justificativa).trim()})
+        RETURNING id
+      `;
+      return res.status(201).json(novo);
+    }
+
+    // ---------- Funcionário: consultar / registrar ----------
+    if (!ipPermitido(req)) {
+      return res.status(403).json({ erro: 'O ponto só pode ser registrado na rede da biblioteca.' });
+    }
+
+    const func = await autenticarFuncionario(req, res);
+    if (!func) return;
+
+    const situacao = await situacaoDoFuncionario(func.id);
+
+    if (acao === 'consultar') {
+      return res.status(200).json({
+        funcionario: { nome: func.nome },
+        hoje: situacao.hoje,
+        opcoes: situacao.opcoes.map(t => ({ tipo: t, rotulo: ROTULOS_PONTO[t] }))
+      });
+    }
+
+    if (acao === 'registrar') {
+      const { tipo } = req.body;
+      if (!situacao.opcoes.includes(tipo)) {
+        return res.status(409).json({ erro: 'Esta batida não é permitida agora. Volte e confira as opções.' });
+      }
+      if (situacao.ultima &&
+          (Date.now() - new Date(situacao.ultima.registrado_em)) / 1000 < SEGUNDOS_ENTRE_BATIDAS) {
+        return res.status(409).json({ erro: 'Seu ponto já foi registrado há instantes.' });
+      }
+
+      // O horário é sempre o do servidor (now()), nunca o do aparelho do funcionário
+      const [novo] = await sql`
+        INSERT INTO registros_ponto (funcionario_id, tipo, ip)
+        VALUES (${func.id}, ${tipo}, ${ipDaRequisicao(req)})
+        RETURNING tipo, registrado_em
+      `;
+      return res.status(201).json({
+        funcionario: { nome: func.nome },
+        registro: { tipo: novo.tipo, rotulo: ROTULOS_PONTO[novo.tipo], registrado_em: novo.registrado_em }
+      });
+    }
+
+    return res.status(400).json({ erro: 'Ação inválida' });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ erro: 'Erro ao processar o ponto', detalhe: e.message });
+  }
+}
