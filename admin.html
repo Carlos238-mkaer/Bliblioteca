@@ -136,6 +136,7 @@
             <button onclick="mudarAba('secoes')" id="tabBtn-secoes" class="tab-btn px-4 py-2 rounded-full font-medium bg-white border border-cream-200 text-warmgray-700 transition">Seções</button>
             <button onclick="mudarAba('aparencia')" id="tabBtn-aparencia" class="tab-btn px-4 py-2 rounded-full font-medium bg-white border border-cream-200 text-warmgray-700 transition">Aparência</button>
             <button onclick="mudarAba('ponto')" id="tabBtn-ponto" class="tab-btn px-4 py-2 rounded-full font-medium bg-white border border-cream-200 text-warmgray-700 transition">Ponto</button>
+            <button onclick="mudarAba('acessos')" id="tabBtn-acessos" class="tab-btn px-4 py-2 rounded-full font-medium bg-white border border-cream-200 text-warmgray-700 transition">Acessos</button>
             <!-- Botão que leva ao Camaleão (página camaleao.html) -->
             <a href="camaleao.html" id="btnCamaleao" class="px-4 py-2 rounded-full font-medium bg-sage-500 hover:bg-sage-600 text-white transition inline-flex items-center gap-1.5 sm:ml-auto">🦎 <span>Camaleão</span> <span aria-hidden="true">→</span></a>
         </nav>
@@ -304,6 +305,13 @@
                 </div>
                 <p class="text-xs text-warmgray-700 mb-4">Na primeira vez o funcionário entra em <strong>ponto.html</strong> com matrícula e PIN e vincula o aparelho; depois o aviso de ponto aparece sozinho no site. O horário gravado é sempre o do servidor.</p>
 
+                <p id="avisoPapel" class="hidden text-xs bg-sage-50 border border-sage-200 text-sage-800 rounded-lg px-3 py-2 mb-4">Você está com acesso de <strong>gestor de ponto</strong>: vê e gerencia só esta aba.</p>
+
+                <div class="so-dev hidden mb-6">
+                    <button type="button" onclick="diagnosticarPonto()" class="text-xs bg-white hover:bg-cream-50 border border-cream-200 text-warmgray-700 font-medium px-4 py-2 rounded-full transition">🔧 Verificar instalação</button>
+                    <div id="diagPonto" class="hidden mt-3 bg-white rounded-xl border border-cream-200 p-4 text-xs space-y-1 max-w-xl"></div>
+                </div>
+
                 <!-- Agora (tempo real) -->
                 <div class="mb-8">
                     <div class="flex items-center justify-between gap-2 mb-3">
@@ -381,6 +389,50 @@
                         <button type="submit" class="w-full bg-sage-500 hover:bg-sage-600 text-white text-xs font-medium py-2.5 rounded-lg transition">Lançar</button>
                         <p id="manualMsg" class="hidden text-xs text-center"></p>
                     </form>
+                </div>
+
+                <!-- Limpeza de registros antigos (só dev) -->
+                <div class="so-dev hidden mt-8 bg-white rounded-2xl border border-cream-200 p-5 shadow-2xs max-w-xl">
+                    <h3 class="text-sm font-semibold text-warmgray-800 mb-1">Limpeza de registros antigos</h3>
+                    <p class="text-xs text-warmgray-700 mb-4">Apaga de vez do banco de dados, sem como desfazer. Exporte o CSV antes se precisar guardar. Para funcionários registrados em carteira (CLT), confirme com seu contador por quanto tempo é obrigatório guardar o ponto.</p>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="text-xs text-warmgray-700">Registros de ponto anteriores a</label>
+                            <div class="flex flex-wrap items-center gap-2 mt-1">
+                                <input type="date" id="limpPontoData" class="text-xs p-2 rounded-lg border border-cream-200 outline-none">
+                                <button type="button" onclick="limparRegistros('ponto')" class="text-xs bg-white hover:bg-red-50 border border-red-200 text-red-600 font-medium px-4 py-2 rounded-lg transition">Limpar ponto…</button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="text-xs text-warmgray-700">Conversas de chat já encerradas, anteriores a</label>
+                            <div class="flex flex-wrap items-center gap-2 mt-1">
+                                <input type="date" id="limpChatData" class="text-xs p-2 rounded-lg border border-cream-200 outline-none">
+                                <button type="button" onclick="limparRegistros('chat')" class="text-xs bg-white hover:bg-red-50 border border-red-200 text-red-600 font-medium px-4 py-2 rounded-lg transition">Limpar chats…</button>
+                            </div>
+                        </div>
+                        <p id="limpMsg" class="hidden text-xs text-center"></p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Aba: Acessos (só dev) -->
+            <section id="aba-acessos" class="tab-content hidden">
+                <h2 class="serif-font text-xl font-medium text-warmgray-800 mb-1">Acessos ao painel</h2>
+                <p class="text-xs text-warmgray-700 mb-4"><strong>Dev</strong> vê tudo (pagamentos, compras, livros, banners, seções...). <strong>Gestor de ponto</strong> entra neste mesmo painel, mas vê só a aba Ponto.</p>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div class="bg-white rounded-2xl border border-cream-200 p-5 shadow-2xs">
+                        <h3 class="text-sm font-semibold text-warmgray-800 mb-3">Novo gestor de ponto</h3>
+                        <form onsubmit="criarAcesso(event)" class="space-y-3">
+                            <input type="email" id="acessoEmail" required autocomplete="off" placeholder="E-mail" class="w-full text-xs p-2.5 rounded-lg border border-cream-200 focus:ring-2 focus:ring-sage-500/40 outline-none">
+                            <input type="text" id="acessoSenha" required minlength="8" autocomplete="off" placeholder="Senha (mínimo 8 caracteres)" class="w-full text-xs p-2.5 rounded-lg border border-cream-200 focus:ring-2 focus:ring-sage-500/40 outline-none">
+                            <button type="submit" class="w-full bg-sage-500 hover:bg-sage-600 text-white text-xs font-medium py-2.5 rounded-lg transition">Criar acesso</button>
+                            <p id="acessoMsg" class="hidden text-xs text-center"></p>
+                        </form>
+                    </div>
+                    <div class="bg-white rounded-2xl border border-cream-200 p-5 shadow-2xs">
+                        <h3 class="text-sm font-semibold text-warmgray-800 mb-3">Quem tem acesso</h3>
+                        <div id="acessosList" class="space-y-2"><p class="text-xs text-gray-400 text-center">A carregar...</p></div>
+                    </div>
                 </div>
             </section>
 
@@ -500,27 +552,52 @@
             el.classList.remove('hidden');
         }
 
-        // A conta logada está na lista de administradores? (função eh_admin do banco)
-        async function verificarAdmin() {
+        // Qual é o papel da conta logada? 'dev' (tudo), 'ponto' (só a aba Ponto) ou null (sem acesso).
+        // Usa a função meu_papel() do Supabase; se ela ainda não existe (permissoes.sql não foi rodado),
+        // cai no comportamento antigo: quem é admin é dev.
+        let papelAtual = null;
+        async function obterPapel() {
+            try {
+                const { data, error } = await supabaseClient.rpc('meu_papel');
+                if (!error) return data === 'dev' || data === 'ponto' ? data : null;
+            } catch (e) {}
             try {
                 const { data, error } = await supabaseClient.rpc('eh_admin');
-                return !error && data === true;
+                return !error && data === true ? 'dev' : null;
             } catch (e) {
-                return false;
+                return null;
             }
         }
 
-        function abrirPainel() {
+        // Mostra só o que o papel pode usar
+        function aplicarPapel(papel) {
+            papelAtual = papel;
+            const dev = papel === 'dev';
+            document.querySelectorAll('.tab-btn').forEach(b => {
+                if (b.id !== 'tabBtn-ponto') b.classList.toggle('hidden', !dev);
+            });
+            const camaleao = document.getElementById('btnCamaleao');
+            if (camaleao) camaleao.classList.toggle('hidden', !dev);
+            document.querySelectorAll('.so-dev').forEach(el => el.classList.toggle('hidden', !dev));
+            document.getElementById('avisoPapel').classList.toggle('hidden', dev);
+            mudarAba(dev ? 'pendentes' : 'ponto');
+        }
+
+        function abrirPainel(papel) {
             document.getElementById('authGate').classList.add('hidden');
             document.getElementById('adminPanel').classList.remove('hidden');
-            carregarPendentes();
-            carregarCompras();
-            carregarAvaliacoesAdmin();
-            carregarFeedbacks();
-            carregarLivrosAdmin();
-            carregarAparencia();
-            carregarBannersAdmin();
-            carregarSecoes();
+            aplicarPapel(papel);
+            if (papel === 'dev') {
+                carregarPendentes();
+                carregarCompras();
+                carregarAvaliacoesAdmin();
+                carregarFeedbacks();
+                carregarLivrosAdmin();
+                carregarAparencia();
+                carregarBannersAdmin();
+                carregarSecoes();
+                carregarAcessos();
+            }
             carregarPonto();
         }
 
@@ -547,12 +624,13 @@
                 const { error } = await supabaseClient.auth.signInWithPassword({ email, password: senha });
                 if (error) throw new Error('E-mail ou senha incorretos.');
 
-                if (!(await verificarAdmin())) {
+                const papel = await obterPapel();
+                if (!papel) {
                     await supabaseClient.auth.signOut();
-                    throw new Error('Esta conta não tem acesso de administrador.');
+                    throw new Error('Esta conta não tem acesso ao painel.');
                 }
 
-                abrirPainel();
+                abrirPainel(papel);
             } catch (err) {
                 mostrarErroLogin(err.message || 'Não foi possível entrar. Tente de novo.');
             } finally {
@@ -614,7 +692,10 @@
         async function iniciarAdmin() {
             try {
                 const { data } = await supabaseClient.auth.getSession();
-                if (data && data.session && await verificarAdmin()) abrirPainel();
+                if (data && data.session) {
+                    const papel = await obterPapel();
+                    if (papel) abrirPainel(papel);
+                }
             } catch (e) {
                 console.warn('Não foi possível restaurar a sessão:', e.message || e);
             }
@@ -666,10 +747,11 @@
                                 <p class="font-medium text-warmgray-800 truncate">${escapeHtml(f.nome)}</p>
                                 <p class="text-gray-500">${escapeHtml(f.matricula)}${f.ativo ? '' : ' · inativo'}</p>
                             </div>
-                            <div class="flex gap-1.5 shrink-0">
+                            <div class="flex flex-wrap justify-end gap-1.5">
                                 <button type="button" onclick="redefinirPinFuncionario(${Number(f.id)})" class="px-2.5 py-1 rounded-full bg-white border border-cream-200 hover:bg-cream-50">Novo PIN</button>
                                 <button type="button" onclick="desvincularAparelhosFuncionario(${Number(f.id)})" class="px-2.5 py-1 rounded-full bg-white border border-cream-200 hover:bg-cream-50" title="Faz o aviso automático parar de aparecer nos aparelhos deste funcionário">Desvincular aparelhos</button>
                                 <button type="button" onclick="alternarFuncionario(${Number(f.id)}, ${f.ativo ? 'false' : 'true'})" class="px-2.5 py-1 rounded-full bg-white border border-cream-200 hover:bg-cream-50">${f.ativo ? 'Desativar' : 'Ativar'}</button>
+                                ${papelAtual === 'dev' ? `<button type="button" onclick="excluirFuncionario(${Number(f.id)})" class="px-2.5 py-1 rounded-full bg-white border border-red-200 text-red-600 hover:bg-red-50">Excluir</button>` : ''}
                             </div>
                         </div>`).join('');
 
@@ -743,6 +825,122 @@
                 });
                 await lerRespostaApi(resp);
                 alert('PIN atualizado.');
+            } catch (err) { alert(err.message); }
+        }
+
+// ---------- Instalação, exclusão, limpeza e acessos (só dev) ----------
+        async function diagnosticarPonto() {
+            const caixa = document.getElementById('diagPonto');
+            caixa.classList.remove('hidden');
+            caixa.innerHTML = '<p class="text-gray-400">Verificando...</p>';
+            try {
+                const d = await lerRespostaApi(await chamarApiAdmin('/api/ponto?diagnostico=1'));
+                const linha = (ok, texto, dica) => `<p class="${ok ? 'text-emerald-600' : 'text-red-500'}">${ok ? '✔' : '✘'} ${escapeHtml(texto)}${!ok && dica ? `<br><span class="text-gray-500 ml-4">${escapeHtml(dica)}</span>` : ''}</p>`;
+                const tabelas = Object.entries(d.tabelas).map(([nome, ok]) =>
+                    linha(ok, `Tabela ${nome}`, 'Rode o arquivo ponto-completo.sql no SQL Editor do Neon.')).join('');
+                const variaveis = Object.entries(d.variaveis).map(([nome, ok]) =>
+                    linha(ok, `Variável ${nome}`, 'Cadastre em Vercel > Settings > Environment Variables e faça um novo deploy.')).join('');
+                const rt = d.realtime || {};
+                caixa.innerHTML =
+                    linha(d.banco.ok, 'Banco de dados (Neon) conectado', d.banco.erro) + tabelas + variaveis +
+                    linha(rt.ok, 'Tempo real (Supabase Realtime)', rt.erro || (rt.status ? `O Supabase respondeu HTTP ${rt.status}. Em Realtime > Settings, ative "Allow public access".` : '')) +
+                    `<p class="text-gray-500 pt-2">Dica: o "Lembrar aparelho" fica salvo por endereço. Use sempre o mesmo endereço do site (<strong>${escapeHtml(location.host)}</strong>), com ou sem "www", em ponto.html e no site.</p>`;
+            } catch (err) {
+                caixa.innerHTML = mensagemErroAba('Não foi possível verificar a instalação.', err);
+            }
+        }
+
+        async function excluirFuncionario(id) {
+            const f = funcionariosPontoCache.find(x => Number(x.id) === Number(id));
+            if (!f) return;
+            const digitado = prompt(`EXCLUIR ${f.nome} de vez?\n\nTodas as batidas de ponto e os aparelhos vinculados dele serão apagados e não dá para desfazer. (Se só quer que ele pare de bater ponto, use "Desativar".)\n\nExporte o CSV antes se precisar guardar o histórico.\n\nPara confirmar, digite EXCLUIR:`);
+            if (digitado === null) return;
+            if (digitado.trim() !== 'EXCLUIR') { alert('Nada foi excluído: a palavra de confirmação não confere.'); return; }
+            try {
+                await lerRespostaApi(await chamarApiAdmin('/api/funcionarios?id=' + Number(id), { method: 'DELETE' }));
+                await carregarFuncionariosPonto();
+                await carregarStatusPonto();
+                await carregarRegistrosPonto();
+            } catch (err) { alert(err.message); }
+        }
+
+        async function limparRegistros(alvo) {
+            const campo = document.getElementById(alvo === 'ponto' ? 'limpPontoData' : 'limpChatData');
+            const antes = campo.value;
+            const msg = document.getElementById('limpMsg');
+            msg.className = 'text-xs text-center text-gray-500';
+            if (!antes) { msg.textContent = 'Escolha a data primeiro.'; return; }
+            const nomeAlvo = alvo === 'ponto' ? 'registros de ponto' : 'conversas de chat encerradas';
+            try {
+                const corpo = { acao: 'limpar', alvo, antes };
+                const previa = await lerRespostaApi(await chamarApiAdmin('/api/ponto', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo)
+                }));
+                if (previa.quantidade === 0) { msg.textContent = `Não há ${nomeAlvo} anteriores a ${dataBr(antes)}.`; return; }
+                const digitado = prompt(`Serão apagados ${previa.quantidade} ${nomeAlvo} anteriores a ${dataBr(antes)}.\n\nIsso não pode ser desfeito. Para confirmar, digite APAGAR:`);
+                if (digitado === null) return;
+                if (digitado.trim() !== 'APAGAR') { msg.textContent = 'Nada foi apagado: a palavra de confirmação não confere.'; return; }
+                const feito = await lerRespostaApi(await chamarApiAdmin('/api/ponto', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...corpo, executar: true })
+                }));
+                msg.className = 'text-xs text-center text-sage-600';
+                msg.textContent = `Pronto: ${feito.quantidade} ${nomeAlvo} apagados.`;
+                if (alvo === 'ponto') { carregarStatusPonto(); carregarRegistrosPonto(); }
+            } catch (err) {
+                msg.className = 'text-xs text-center text-red-500';
+                msg.textContent = err.message;
+            }
+        }
+
+        async function carregarAcessos() {
+            const lista = document.getElementById('acessosList');
+            try {
+                const acessos = await lerRespostaApi(await chamarApiAdmin('/api/acessos'));
+                lista.innerHTML = acessos.map(c => `
+                    <div class="flex items-center justify-between gap-2 text-xs border border-cream-200 rounded-lg px-3 py-2">
+                        <div class="min-w-0">
+                            <p class="font-medium text-warmgray-800 truncate">${escapeHtml(c.email || '(sem e-mail)')}${c.eu ? ' <span class="text-gray-400">(você)</span>' : ''}</p>
+                            <span class="inline-block mt-1 px-2 py-0.5 rounded-full ${c.papel === 'dev' ? 'bg-sage-100 text-sage-800' : 'bg-amber-100 text-amber-700'}">${c.papel === 'dev' ? 'Dev' : 'Gestor de ponto'}</span>
+                        </div>
+                        ${c.papel === 'ponto' ? `<div class="flex flex-wrap justify-end gap-1.5">
+                            <button type="button" onclick="trocarSenhaAcesso('${escapeHtml(c.user_id)}')" class="px-2.5 py-1 rounded-full bg-white border border-cream-200 hover:bg-cream-50">Nova senha</button>
+                            <button type="button" onclick="removerAcesso('${escapeHtml(c.user_id)}')" class="px-2.5 py-1 rounded-full bg-white border border-red-200 text-red-600 hover:bg-red-50">Remover</button>
+                        </div>` : ''}
+                    </div>`).join('') || '<p class="text-xs text-gray-400 text-center">Nenhum acesso cadastrado.</p>';
+            } catch (err) {
+                lista.innerHTML = mensagemErroAba('Não foi possível carregar os acessos.', err);
+            }
+        }
+
+        async function criarAcesso(e) {
+            e.preventDefault();
+            try {
+                await lerRespostaApi(await chamarApiAdmin('/api/acessos', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: document.getElementById('acessoEmail').value.trim(), senha: document.getElementById('acessoSenha').value })
+                }));
+                e.target.reset();
+                avisoPonto('acessoMsg', 'Acesso criado. Passe o e-mail e a senha para a pessoa (ela entra por esta mesma página).', true);
+                carregarAcessos();
+            } catch (err) { avisoPonto('acessoMsg', err.message, false); }
+        }
+
+        async function trocarSenhaAcesso(userId) {
+            const senha = prompt('Nova senha (mínimo 8 caracteres):');
+            if (senha === null) return;
+            try {
+                await lerRespostaApi(await chamarApiAdmin('/api/acessos', {
+                    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_id: userId, senha })
+                }));
+                alert('Senha atualizada.');
+            } catch (err) { alert(err.message); }
+        }
+
+        async function removerAcesso(userId) {
+            if (!confirm('Remover este acesso? A conta será apagada e a pessoa não conseguirá mais entrar no painel.')) return;
+            try {
+                await lerRespostaApi(await chamarApiAdmin('/api/acessos?user_id=' + encodeURIComponent(userId), { method: 'DELETE' }));
+                carregarAcessos();
             } catch (err) { alert(err.message); }
         }
 
