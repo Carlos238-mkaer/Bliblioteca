@@ -42,6 +42,8 @@
     '#chh .rod{padding:0 12px 8px;text-align:center;flex-shrink:0}' +
     '#chh .rod button{background:none;border:0;color:#8a8886;font-size:10px;text-decoration:underline;cursor:pointer}' +
     '#chh .erro{color:#dc2626;font-size:11px;text-align:center}' +
+    '#chh .chh-in{width:100%;box-sizing:border-box;padding:8px;border:1px solid #eee5d8;border-radius:8px;margin-bottom:6px;font:inherit;background:#fff;color:#2d2b2a;outline:none}' +
+    '#chh .chh-in::placeholder{color:#9a9792}' +
     'html.tema-escuro #chh{background:#262524;color:#eee;border-color:#3a3836}' +
     'html.tema-escuro #chh .cab{background:#2f2e2c;border-color:#3a3836}' +
     'html.tema-escuro #chh .sub{background:#2a2928;border-color:#3a3836;color:#9ec5a2}' +
@@ -51,6 +53,13 @@
     'html.tema-escuro #chh input[type=text]{background:#1f1e1d;border-color:#3a3836;color:#eee}' +
     'html.tema-escuro #chh form,html.tema-escuro #chh .centro{border-color:#3a3836;color:#ddd}' +
     'html.tema-escuro #chh .btn.sec{background:#2f2e2c;color:#eee;border-color:#3a3836}' +
+    'html.tema-escuro #chh .chh-in{background:#1f1e1d;border-color:#3a3836;color:#eee}' +
+    'html.tema-escuro #chh .chh-in::placeholder,html.tema-escuro #chh input[type=text]::placeholder{color:#8a8886}' +
+    'html.tema-escuro #chh .cab button,html.tema-escuro #chh .cab b{color:#e4e1dc}' +
+    'html.tema-escuro #chh .rod button{color:#a6a39e}' +
+    'html.tema-escuro #chh .m.sistema{color:#9a9792}' +
+    'html.tema-escuro .chh-abrir{background:#2f2e2c;color:#b9d6bc;border-color:#3d5a42}' +
+    'html.tema-escuro .chh-abrir:hover{background:#3a3836}' +
     '#chh-ponto{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#dc2626;color:#fff;font:700 10px/16px Inter,system-ui,sans-serif;text-align:center}' +
     '.chh-abrir{display:inline-flex;align-items:center;gap:4px;margin-left:auto;margin-right:8px;padding:3px 9px;border-radius:999px;border:1px solid #c7d7c7;background:#fff;color:#384d3b;font:600 10px Inter,system-ui,sans-serif;cursor:pointer;white-space:nowrap}' +
     '.chh-abrir:hover{background:#f4f7f4}';
@@ -138,9 +147,9 @@
         c.appendChild(el('p', null, 'Prefere falar com uma pessoa? 😊 Temos atendentes online agora.'));
         c.lastChild.style.margin = '0 0 10px';
         var nome = el('input'); nome.type = 'text'; nome.placeholder = 'Seu nome (opcional)'; nome.maxLength = 40;
-        nome.style.cssText = 'width:100%;box-sizing:border-box;padding:8px;border:1px solid #eee5d8;border-radius:8px;margin-bottom:6px;font:inherit';
+        nome.className = 'chh-in';
         var msg = el('input'); msg.type = 'text'; msg.placeholder = 'Qual é a sua dúvida?'; msg.maxLength = 1000;
-        msg.style.cssText = nome.style.cssText;
+        msg.className = 'chh-in';
         var erro = el('p', 'erro');
         c.appendChild(nome); c.appendChild(msg);
         c.appendChild(botao('Iniciar conversa', function () {
