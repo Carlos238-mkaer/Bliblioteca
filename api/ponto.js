@@ -133,10 +133,10 @@ const SEGUNDOS_ENTRE_BATIDAS = 60;
 // "matrícula inexistente" e "PIN errado" demorem o mesmo tempo e deem a mesma resposta.
 const HASH_FALSO = '$2a$10$Mt9butFwZtsaLthyz6ravemzy48B2iL2OAivUxWrpPeT1w4nyefyS';
 
-async function verificarAdmin(req, res) {
+async function exigir(req, res, funcao) {
   try {
-    const { exigirAdmin } = await import('../lib/auth-admin.js');
-    return await exigirAdmin(req, res);
+    const lib = await import('../lib/auth-admin.js');
+    return await lib[funcao](req, res);
   } catch (e) {
     console.error('Falha ao carregar lib/auth-admin.js:', e);
     res.status(500).json({
@@ -146,6 +146,55 @@ async function verificarAdmin(req, res) {
     });
     return false;
   }
+}
+const verificarAcessoPonto = (req, res) => exigir(req, res, 'exigirAcessoPonto'); // dev ou gestor de ponto
+const verificarDev = (req, res) => exigir(req, res, 'exigirAdmin');               // só dev
+
+// Explica, em português, quando falta criar uma tabela no banco
+function erroDeBanco(e) {
+  if (e && e.code === '42P01') {
+    const tabela = ((e.message || '').match(/relation "([^"]+)"/) || [])[1] || 'do ponto';
+    return `Falta criar a tabela "${tabela}" no banco (rode o arquivo ponto-completo.sql no SQL Editor do Neon).`;
+  }
+  return 'Erro ao processar o ponto';
+}
+
+// Confere se o banco, as tabelas, as variáveis e o tempo real estão no ar (usado pelo botão "Verificar instalação")
+async function diagnosticar() {
+  const resultado = { banco: { ok: false }, tabelas: {}, variaveis: {}, realtime: { ok: false } };
+  try {
+    await sql`SELECT 1`;
+    resultado.banco.ok = true;
+    for (const nome of ['funcionarios', 'registros_ponto', 'aparelhos_ponto', 'conversas_chat', 'mensagens_chat']) {
+      const [l] = await sql`SELECT to_regclass(${'public.' + nome}) IS NOT NULL AS existe`;
+      resultado.tabelas[nome] = !!l.existe;
+    }
+  } catch (e) {
+    resultado.banco.erro = e.message;
+  }
+  for (const v of ['DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY']) resultado.variaveis[v] = !!process.env[v];
+
+  if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    const controle = new AbortController();
+    const timer = setTimeout(() => controle.abort(), 3000);
+    try {
+      const chave = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      const resp = await fetch(`${process.env.SUPABASE_URL}/realtime/v1/api/broadcast`, {
+        method: 'POST',
+        headers: { apikey: chave, Authorization: `Bearer ${chave}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: [{ topic: 'bib-diagnostico', event: 'teste', payload: {}, private: false }] }),
+        signal: controle.signal
+      });
+      resultado.realtime = { ok: resp.ok, status: resp.status };
+    } catch (e) {
+      resultado.realtime = { ok: false, erro: e.message };
+    } finally {
+      clearTimeout(timer);
+    }
+  } else {
+    resultado.realtime = { ok: false, erro: 'Faltam SUPABASE_URL e/ou SUPABASE_SERVICE_ROLE_KEY na Vercel' };
+  }
+  return resultado;
 }
 
 // Confere matrícula + PIN. Devolve o funcionário, ou responde com o erro e devolve null.
@@ -230,7 +279,11 @@ export default async function handler(req, res) {
   try {
     // ---------- Administrador: relatório de batidas ----------
     if (req.method === 'GET') {
-      if (!(await verificarAdmin(req, res))) return;
+      if (req.query.diagnostico) {
+        if (!(await verificarDev(req, res))) return;
+        return res.status(200).json(await diagnosticar());
+      }
+      if (!(await verificarAcessoPonto(req, res))) return;
 
       // Painel "agora": quem está trabalhando, no intervalo, que já saiu ou ainda não chegou
       if (req.query.status) {
@@ -290,7 +343,7 @@ export default async function handler(req, res) {
 
     // ---------- Administrador: lançamento manual (esquecimento, correção) ----------
     if (acao === 'manual') {
-      if (!(await verificarAdmin(req, res))) return;
+      if (!(await verificarAcessoPonto(req, res))) return;
 
       const { funcionario_id, tipo, registrado_em, justificativa } = req.body;
       const quando = new Date(registrado_em);
@@ -313,6 +366,30 @@ export default async function handler(req, res) {
       `;
       await transmitir(canalSecreto('ponto'), 'atualizar', {});
       return res.status(201).json(novo);
+    }
+
+    // ---------- Dev: limpar registros antigos ----------
+    if (acao === 'limpar') {
+      if (!(await verificarDev(req, res))) return;
+      const { alvo, antes, executar } = req.body;
+      if (!['ponto', 'chat'].includes(alvo) || !/^\d{4}-\d{2}-\d{2}$/.test(String(antes || '')) || isNaN(new Date(antes))) {
+        return res.status(400).json({ erro: 'Escolha o que limpar e uma data válida' });
+      }
+      const amanha = new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: FUSO_PONTO });
+      if (antes > amanha) return res.status(400).json({ erro: 'A data não pode ser depois de amanhã' });
+
+      let afetados;
+      if (alvo === 'ponto') {
+        afetados = executar
+          ? (await sql`DELETE FROM registros_ponto WHERE (registrado_em AT TIME ZONE ${FUSO_PONTO})::date < ${antes}::date RETURNING id`).length
+          : (await sql`SELECT count(*)::int AS n FROM registros_ponto WHERE (registrado_em AT TIME ZONE ${FUSO_PONTO})::date < ${antes}::date`)[0].n;
+      } else {
+        // Só conversas já encerradas; as mensagens saem junto (ON DELETE CASCADE)
+        afetados = executar
+          ? (await sql`DELETE FROM conversas_chat WHERE status = 'encerrada' AND (atualizada_em AT TIME ZONE ${FUSO_PONTO})::date < ${antes}::date RETURNING id`).length
+          : (await sql`SELECT count(*)::int AS n FROM conversas_chat WHERE status = 'encerrada' AND (atualizada_em AT TIME ZONE ${FUSO_PONTO})::date < ${antes}::date`)[0].n;
+      }
+      return res.status(200).json({ alvo, antes, executado: !!executar, quantidade: Number(afetados) });
     }
 
     // ---------- Funcionário: desvincular este aparelho ----------
@@ -387,6 +464,6 @@ export default async function handler(req, res) {
     return res.status(400).json({ erro: 'Ação inválida' });
   } catch (e) {
     console.error(e);
-    return res.status(500).json({ erro: 'Erro ao processar o ponto', detalhe: e.message });
+    return res.status(500).json({ erro: erroDeBanco(e), detalhe: e.message });
   }
 }
