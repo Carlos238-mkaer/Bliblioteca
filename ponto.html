@@ -21,15 +21,57 @@
             }
         }
     </script>
+    <script>
+        // Tema: usa a escolha salva (aqui ou no site); se não houver, segue o do aparelho
+        try {
+            var t = localStorage.getItem('tema_atendimento') || localStorage.getItem('tema');
+            var escuro = t ? t === 'escuro' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+            if (escuro) document.documentElement.classList.add('tema-escuro');
+        } catch (e) {}
+    </script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;1,400&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Inter', sans-serif; background-color: #fdfbf7; color: #4a4846; }
         .serif-font { font-family: 'Playfair Display', serif; }
         .tabular { font-variant-numeric: tabular-nums; }
+        /* ===== Modo noturno ===== */
+        html.tema-escuro { color-scheme: dark; }
+        html.tema-escuro body { background-color: #17191a; color: #e8e6e3; }
+        html.tema-escuro .bg-white { background-color: #232627 !important; }
+        html.tema-escuro .bg-cream-50 { background-color: #1f2223 !important; }
+        html.tema-escuro .bg-cream-100 { background-color: #2b2f30 !important; }
+        html.tema-escuro .hover\:bg-cream-50:hover { background-color: #2f3334 !important; }
+        html.tema-escuro .hover\:bg-sage-50:hover { background-color: #2a3a2d !important; }
+        html.tema-escuro .border-cream-200 { border-color: #35393a !important; }
+        html.tema-escuro .border-sage-200 { border-color: #3d5a42 !important; }
+        html.tema-escuro .text-warmgray-800,
+        html.tema-escuro .text-warmgray-700 { color: #e8e6e3 !important; }
+        html.tema-escuro .text-gray-400,
+        html.tema-escuro .text-gray-500,
+        html.tema-escuro .text-gray-600 { color: #a2a8ab !important; }
+        html.tema-escuro .bg-sage-50,
+        html.tema-escuro .bg-sage-100 { background-color: #243126 !important; }
+        html.tema-escuro .text-sage-600,
+        html.tema-escuro .text-sage-800 { color: #8fc49a !important; }
+        html.tema-escuro .bg-amber-50 { background-color: #3a3118 !important; }
+        html.tema-escuro .border-amber-200 { border-color: #6b5420 !important; }
+        html.tema-escuro .text-amber-800,
+        html.tema-escuro .text-amber-700 { color: #f0c868 !important; }
+        html.tema-escuro .bg-amber-100 { background-color: #4a3b17 !important; }
+        html.tema-escuro .bg-emerald-100 { background-color: #17382a !important; }
+        html.tema-escuro .text-emerald-700 { color: #6ee7b7 !important; }
+        html.tema-escuro .bg-gray-100 { background-color: #2f3334 !important; }
+        html.tema-escuro input:not([type="checkbox"]),
+        html.tema-escuro textarea,
+        html.tema-escuro select { background-color: #2b2f30 !important; color: #e8e6e3 !important; border-color: #3f4445 !important; }
+        html.tema-escuro input::placeholder { color: #8d9396; }
+        html.tema-escuro input:disabled { opacity: .55; }
+
     </style>
 </head>
 <body class="min-h-screen flex items-center justify-center p-4">
 
+    <div class="fixed top-3 right-3"><button type="button" onclick="alternarTema()" class="btn-tema text-base leading-none px-2 py-1 rounded-full hover:bg-cream-100" aria-label="Alternar modo noturno"></button></div>
     <main class="w-full max-w-sm">
         <div class="text-center mb-6">
             <div class="w-12 h-12 bg-sage-100 text-sage-600 rounded-full flex items-center justify-center mx-auto mb-3">
@@ -56,6 +98,7 @@
             <!-- Passo 2: escolher a batida -->
             <div id="passoBatida" class="hidden">
                 <p class="text-sm text-warmgray-800">Olá, <strong id="nomeFuncionario"></strong>!</p>
+                <p id="notaAparelho" class="hidden text-xs rounded-lg px-3 py-2 mt-3"></p>
                 <div id="batidasHoje" class="mt-3 mb-4 text-xs text-warmgray-700 space-y-1"></div>
                 <div id="opcoesBatida" class="space-y-2"></div>
                 <button type="button" onclick="reiniciar()" class="w-full text-xs text-warmgray-700 hover:text-sage-600 mt-4">Cancelar</button>
@@ -79,6 +122,17 @@
 
     <script>
         lucide.createIcons();
+        // ---------- Tema (modo noturno) ----------
+        function atualizarBotoesTema() {
+            const escuro = document.documentElement.classList.contains('tema-escuro');
+            document.querySelectorAll('.btn-tema').forEach(b => { b.textContent = escuro ? '☀️' : '🌙'; b.title = escuro ? 'Modo claro' : 'Modo noturno'; });
+        }
+        function alternarTema() {
+            const escuro = document.documentElement.classList.toggle('tema-escuro');
+            try { localStorage.setItem('tema_atendimento', escuro ? 'escuro' : 'claro'); } catch (e) {}
+            atualizarBotoesTema();
+        }
+        atualizarBotoesTema();
         const FUSO = 'America/Sao_Paulo';
 
         // O relógio é só visual: o horário gravado é sempre o do servidor
@@ -132,9 +186,16 @@
             btn.textContent = 'Verificando...';
             try {
                 const dados = await chamar({ acao: 'consultar', ...credenciais, lembrar: document.getElementById('lembrar').checked });
+                // Confere se o aparelho foi mesmo vinculado (o aviso automático depende disso)
+                let vinculado = false;
                 if (dados.aparelho_token) {
-                    try { localStorage.setItem('ponto_aparelho_token', dados.aparelho_token); } catch (e) {}
+                    try {
+                        localStorage.setItem('ponto_aparelho_token', dados.aparelho_token);
+                        vinculado = localStorage.getItem('ponto_aparelho_token') === dados.aparelho_token;
+                    } catch (e2) { vinculado = false; }
                 }
+                dados.__quis_lembrar = document.getElementById('lembrar').checked;
+                dados.__vinculado = vinculado;
                 montarPassoBatida(dados);
             } catch (err) {
                 credenciais = null;
@@ -177,6 +238,19 @@
                 btn.onclick = () => registrar(op.tipo, btn);
                 opcoesEl.appendChild(btn);
             });
+            const nota = document.getElementById('notaAparelho');
+            if (dados.__quis_lembrar) {
+                nota.classList.remove('hidden');
+                if (dados.__vinculado) {
+                    nota.className = 'text-xs rounded-lg px-3 py-2 mt-3 bg-sage-50 text-sage-800';
+                    nota.textContent = '✔ Aparelho vinculado. Quando você abrir o site da biblioteca neste navegador, o aviso de ponto aparece sozinho.';
+                } else {
+                    nota.className = 'text-xs rounded-lg px-3 py-2 mt-3 bg-amber-50 text-amber-800';
+                    nota.textContent = '⚠ Não foi possível vincular este aparelho (janela anônima ou armazenamento bloqueado no navegador). O ponto funciona, mas o aviso automático não vai aparecer.';
+                }
+            } else {
+                nota.classList.add('hidden');
+            }
             mostrarPasso('passoBatida');
         }
 
