@@ -207,7 +207,8 @@ export default async function handler(req, res) {
         const conversas = await sql`
           SELECT c.id, c.nome, c.status, c.funcionario_id, f.nome AS atendente, c.criada_em, c.atualizada_em,
             (SELECT m.texto FROM mensagens_chat m WHERE m.conversa_id = c.id AND m.autor <> 'sistema' ORDER BY m.id DESC LIMIT 1) AS ultima,
-            (SELECT m.autor FROM mensagens_chat m WHERE m.conversa_id = c.id AND m.autor <> 'sistema' ORDER BY m.id DESC LIMIT 1) AS ultima_autor
+            (SELECT m.autor FROM mensagens_chat m WHERE m.conversa_id = c.id AND m.autor <> 'sistema' ORDER BY m.id DESC LIMIT 1) AS ultima_autor,
+            (SELECT m.id FROM mensagens_chat m WHERE m.conversa_id = c.id AND m.autor <> 'sistema' ORDER BY m.id DESC LIMIT 1) AS ultima_id
           FROM conversas_chat c LEFT JOIN funcionarios f ON f.id = c.funcionario_id
           WHERE c.status <> 'encerrada'
           ORDER BY (c.status = 'aguardando') DESC, c.atualizada_em DESC
@@ -220,7 +221,7 @@ export default async function handler(req, res) {
             id: Number(c.id), nome: c.nome, status: c.status,
             minha: c.funcionario_id !== null && String(c.funcionario_id) === String(func.id),
             atendente: c.atendente ? primeiroNome(c.atendente) : null,
-            ultima: c.ultima, ultima_autor: c.ultima_autor,
+            ultima: c.ultima, ultima_autor: c.ultima_autor, ultima_id: c.ultima_id === null ? null : Number(c.ultima_id),
             criada_em: c.criada_em, atualizada_em: c.atualizada_em
           }))
         });
@@ -313,9 +314,10 @@ export default async function handler(req, res) {
   } catch (e) {
     console.error(e);
     const faltaTabela = e && e.code === '42P01';
+    const tabela = ((e && e.message || '').match(/relation "([^"]+)"/) || [])[1] || 'do chat';
     return res.status(500).json({
       erro: faltaTabela
-        ? 'O chat ainda não foi ativado no banco de dados (rode o arquivo chat.sql no Neon).'
+        ? `Falta criar a tabela "${tabela}" no banco (rode o arquivo ponto-completo.sql no SQL Editor do Neon).`
         : 'Erro ao processar o chat',
       detalhe: e.message
     });
