@@ -66,6 +66,65 @@ const DIAS_VALIDADE_APARELHO = 90;   // sem uso por 90 dias, pede o PIN de novo
 const MAX_APARELHOS = 5;             // por funcionário; o mais antigo sai quando passa disso
 const hashToken = (t) => createHash('sha256').update(String(t)).digest('hex');
 
+// ---------- Tempo real (Supabase Realtime Broadcast) ----------
+// Mesmos nomes de canal do api/chat.js. O aviso é vazio: o painel busca os dados pela API.
+const SEGREDO = process.env.TEMPO_REAL_SEGREDO || process.env.DATABASE_URL || 'segredo-local';
+const canalSecreto = (nome) =>
+  'bib-' + createHash('sha256').update(nome + '|' + SEGREDO).digest('hex').slice(0, 24);
+
+async function transmitir(canal, evento, payload = {}) {
+  const url = process.env.SUPABASE_URL;
+  const chave = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !chave) return;
+  const controle = new AbortController();
+  const timer = setTimeout(() => controle.abort(), 2000);
+  try {
+    const resp = await fetch(`${url}/realtime/v1/api/broadcast`, {
+      method: 'POST',
+      headers: { apikey: chave, Authorization: `Bearer ${chave}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: [{ topic: canal, event: evento, payload, private: false }] }),
+      signal: controle.signal
+    });
+    if (!resp.ok) console.error('Realtime: o aviso não foi aceito', resp.status);
+  } catch (e) {
+    console.error('Realtime indisponível:', e.message);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Quando o funcionário sai para o intervalo ou encerra o expediente, as conversas dele
+// voltam para a fila para outro atendente assumir.
+async function liberarConversas(funcionarioId) {
+  try {
+    const afetadas = await sql`
+      UPDATE conversas_chat SET funcionario_id = NULL, status = 'aguardando', atualizada_em = now()
+      WHERE funcionario_id = ${funcionarioId} AND status = 'em_atendimento'
+      RETURNING id
+    `;
+    for (const c of afetadas) {
+      await sql`INSERT INTO mensagens_chat (conversa_id, autor, texto)
+                VALUES (${c.id}, 'sistema', 'O atendente precisou se ausentar. Outra pessoa da equipe continuará o atendimento em instantes.')`;
+      await transmitir(canalSecreto('conv:' + c.id), 'atualizar', {});
+    }
+    if (afetadas.length) await transmitir(canalSecreto('atendimento'), 'atualizar', {});
+  } catch (e) {
+    // Se o chat ainda não foi ativado no banco, isso não pode atrapalhar o ponto
+    console.error('Não foi possível liberar as conversas:', e.message);
+  }
+}
+
+// Situação de cada funcionário agora, a partir da última batida
+function situacaoAtual(ultima, agora = new Date()) {
+  if (!ultima) return 'ausente';
+  const idadeHoras = (agora - new Date(ultima.registrado_em)) / 36e5;
+  const diaSp = (d) => new Date(d).toLocaleDateString('en-CA', { timeZone: FUSO_PONTO });
+  if (ultima.tipo === 'saida') return diaSp(ultima.registrado_em) === diaSp(agora) ? 'saiu' : 'ausente';
+  if (idadeHoras > HORAS_MAX_TURNO) return 'ausente';
+  if (ultima.tipo === 'saida_intervalo') return 'intervalo';
+  return 'trabalhando';
+}
+
 const MAX_TENTATIVAS = 5;
 const MINUTOS_BLOQUEIO = 15;
 const SEGUNDOS_ENTRE_BATIDAS = 60;
@@ -173,6 +232,31 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       if (!(await verificarAdmin(req, res))) return;
 
+      // Painel "agora": quem está trabalhando, no intervalo, que já saiu ou ainda não chegou
+      if (req.query.status) {
+        const linhas = await sql`
+          SELECT f.id, f.nome, f.matricula, u.tipo AS ultimo_tipo, u.registrado_em AS ultimo_em,
+            (SELECT min(r.registrado_em) FROM registros_ponto r
+              WHERE r.funcionario_id = f.id AND r.tipo = 'entrada'
+                AND (r.registrado_em AT TIME ZONE ${FUSO_PONTO})::date = (now() AT TIME ZONE ${FUSO_PONTO})::date) AS entrada_hoje
+          FROM funcionarios f
+          LEFT JOIN LATERAL (
+            SELECT tipo, registrado_em FROM registros_ponto r
+            WHERE r.funcionario_id = f.id ORDER BY r.registrado_em DESC LIMIT 1
+          ) u ON true
+          WHERE f.ativo ORDER BY f.nome
+        `;
+        return res.status(200).json({
+          canal: canalSecreto('ponto'),
+          agora: new Date().toISOString(),
+          funcionarios: linhas.map(l => ({
+            id: Number(l.id), nome: l.nome, matricula: l.matricula,
+            situacao: situacaoAtual(l.ultimo_tipo ? { tipo: l.ultimo_tipo, registrado_em: l.ultimo_em } : null),
+            ultimo_tipo: l.ultimo_tipo, ultimo_em: l.ultimo_em, entrada_hoje: l.entrada_hoje
+          }))
+        });
+      }
+
       const hojeSp = new Date().toLocaleDateString('en-CA', { timeZone: FUSO_PONTO });
       const trintaDias = new Date(Date.now() - 30 * 864e5).toLocaleDateString('en-CA', { timeZone: FUSO_PONTO });
       const ehData = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
@@ -227,6 +311,7 @@ export default async function handler(req, res) {
         VALUES (${funcId}, ${tipo}, ${quando.toISOString()}, 'admin', ${String(justificativa).trim()})
         RETURNING id
       `;
+      await transmitir(canalSecreto('ponto'), 'atualizar', {});
       return res.status(201).json(novo);
     }
 
@@ -289,6 +374,10 @@ export default async function handler(req, res) {
         VALUES (${func.id}, ${tipo}, ${ipDaRequisicao(req)})
         RETURNING tipo, registrado_em
       `;
+      // Avisa o painel do administrador na hora (tempo real)
+      await transmitir(canalSecreto('ponto'), 'atualizar', { funcionario_id: Number(func.id), tipo });
+      if (tipo === 'saida_intervalo' || tipo === 'saida') await liberarConversas(func.id);
+
       return res.status(201).json({
         funcionario: { nome: func.nome },
         registro: { tipo: novo.tipo, rotulo: ROTULOS_PONTO[novo.tipo], registrado_em: novo.registrado_em }
