@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex">
+    <title>Atendimento - Biblioteca Digital</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        sage: { 50: '#f4f7f4', 100: '#e3ebe3', 200: '#c7d7c7', 500: '#7a9e7e', 600: '#5c7f60', 800: '#384d3b' },
+                        cream: { 50: '#fdfbf7', 100: '#f7f3eb', 200: '#eee5d8' },
+                        warmgray: { 700: '#4a4846', 800: '#2d2b2a' }
+                    },
+                    fontFamily: { sans: ['Inter', 'sans-serif'], serif: ['Playfair Display', 'serif'] }
+                }
+            }
+        }
+    </script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #fdfbf7; color: #4a4846; }
+        .serif-font { font-family: 'Playfair Display', serif; }
+        .bolha { white-space: pre-wrap; word-wrap: break-word; }
+    </style>
+</head>
+<body class="min-h-screen">
+
+    <!-- Entrada com matrícula e PIN (só na primeira vez neste aparelho) -->
+    <div id="telaLogin" class="hidden min-h-screen flex items-center justify-center p-4">
+        <form onsubmit="entrar(event)" class="w-full max-w-sm bg-white rounded-2xl border border-cream-200 p-6 shadow-sm space-y-3">
+            <h1 class="serif-font text-2xl font-medium text-warmgray-800 text-center">Atendimento</h1>
+            <p class="text-xs text-center text-warmgray-700">Entre com sua matrícula e PIN. Este aparelho será lembrado.</p>
+            <input id="loginMatricula" required autocapitalize="none" autocomplete="username" placeholder="Matrícula" class="w-full text-sm p-2.5 rounded-lg border border-cream-200 outline-none focus:ring-2 focus:ring-sage-500/40">
+            <input id="loginPin" required type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" placeholder="PIN" class="w-full text-sm p-2.5 rounded-lg border border-cream-200 outline-none focus:ring-2 focus:ring-sage-500/40">
+            <button class="w-full bg-sage-500 hover:bg-sage-600 text-white text-sm font-medium py-2.5 rounded-lg transition">Entrar</button>
+            <p id="loginErro" class="hidden text-xs text-red-500 text-center"></p>
+        </form>
+    </div>
+
+    <!-- Painel de atendimento -->
+    <div id="telaPainel" class="hidden h-screen flex flex-col">
+        <header class="flex items-center justify-between gap-3 px-4 py-3 bg-white border-b border-cream-200 flex-shrink-0">
+            <div class="min-w-0">
+                <h1 class="serif-font text-lg font-medium text-warmgray-800 truncate">Atendimento</h1>
+                <p id="quemSou" class="text-xs text-warmgray-700 truncate"></p>
+            </div>
+            <div class="flex items-center gap-2 flex-shrink-0">
+                <span id="chipTrabalho" class="text-xs px-2.5 py-1 rounded-full"></span>
+                <span id="chipAoVivo" title="Mensagens em tempo real" class="hidden text-xs px-2.5 py-1 rounded-full bg-sage-100 text-sage-800">● Ao vivo</span>
+                <a href="ponto.html" class="text-xs text-sage-600 hover:underline">Ponto</a>
+                <button onclick="sair()" class="text-xs text-warmgray-700 hover:text-red-500">Sair</button>
+            </div>
+        </header>
+
+        <div id="avisoExpediente" class="hidden bg-amber-50 border-b border-amber-200 text-amber-800 text-xs px-4 py-2 flex-shrink-0">
+            Você não está em expediente. Bata o ponto de <strong>entrada</strong> (ou volta do intervalo) para responder aos clientes.
+        </div>
+
+        <div class="flex-1 min-h-0 grid md:grid-cols-[300px_1fr]">
+            <!-- Fila de conversas -->
+            <aside id="colLista" class="border-r border-cream-200 bg-cream-50 overflow-y-auto">
+                <div id="lista" class="p-2 space-y-2"></div>
+                <p id="listaVazia" class="hidden text-xs text-center text-warmgray-700 p-6">Nenhuma conversa aberta no momento.<br>Quando um cliente pedir atendimento, ela aparece aqui na hora.</p>
+            </aside>
+
+            <!-- Conversa aberta -->
+            <section id="colConversa" class="hidden md:flex flex-col min-h-0 bg-white">
+                <div id="semSelecao" class="m-auto text-xs text-warmgray-700 p-6 text-center">Escolha uma conversa na lista.</div>
+                <div id="conversa" class="hidden flex-col min-h-0 h-full">
+                    <div class="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-cream-200 flex-shrink-0">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <button onclick="voltarLista()" class="md:hidden text-warmgray-700 text-lg leading-none" aria-label="Voltar">←</button>
+                            <div class="min-w-0">
+                                <p id="convNome" class="text-sm font-semibold text-warmgray-800 truncate"></p>
+                                <p id="convStatus" class="text-xs text-warmgray-700 truncate"></p>
+                            </div>
+                        </div>
+                        <button id="btnEncerrar" onclick="encerrarConversa()" class="text-xs px-3 py-1.5 rounded-full bg-white border border-cream-200 hover:bg-cream-50 flex-shrink-0">Encerrar atendimento</button>
+                    </div>
+                    <div id="mensagens" class="flex-1 overflow-y-auto p-4 space-y-2 text-sm"></div>
+                    <form id="formResposta" onsubmit="responder(event)" class="flex gap-2 p-3 border-t border-cream-200 flex-shrink-0">
+                        <input id="inputResposta" maxlength="1000" autocomplete="off" placeholder="Escreva sua resposta..." class="flex-1 min-w-0 text-sm p-2.5 rounded-lg border border-cream-200 outline-none focus:ring-2 focus:ring-sage-500/40">
+                        <button id="btnResponder" class="bg-sage-500 hover:bg-sage-600 text-white text-sm font-medium px-5 rounded-lg transition disabled:opacity-50">Enviar</button>
+                    </form>
+                    <p id="avisoConversa" class="hidden text-xs text-center text-warmgray-700 pb-3"></p>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <script src="supabase.js"></script>
+    <script>
+        const CHAVE = 'ponto_aparelho_token';
+        const FUSO = 'America/Sao_Paulo';
+        let aparelho = null;
+        let eu = null;                 // { nome, trabalhando }
+        let conversas = [];
+        let atualId = null;            // conversa aberta na tela
+        let atualInfo = null;
+        let ultimoId = 0;
+        let vistas = {};
+        let conhecidas = null;         // id -> atualizada_em (para detectar novidades)
+        let canalRt = null, canalAssinado = null;
+        let timerLista = null, debounce = null, enviando = false;
+        let naoVistas = 0;
+        const tituloOriginal = document.title;
+
+        try { aparelho = localStorage.getItem(CHAVE); } catch (e) {}
+
+        function $(id) { return document.getElementById(id); }
+        function mostrar(id, sim) { $(id).classList.toggle('hidden', !sim); }
+
+        async function api(corpo) {
+            const resp = await fetch('/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...corpo, aparelho })
+            });
+            let dados = {};
+            try { dados = await resp.json(); } catch (e) {}
+            if (!resp.ok) {
+                if (dados.codigo === 'aparelho_invalido') { esquecerAparelho(); mostrarLogin(); }
+                const err = new Error(dados.erro || 'Não foi possível falar com o servidor.');
+                err.codigo = dados.codigo;
+                throw err;
+            }
+            return dados;
+        }
+
+        function esquecerAparelho() {
+            aparelho = null;
+            try { localStorage.removeItem(CHAVE); } catch (e) {}
+        }
+
+        // ---------- entrada ----------
+        function mostrarLogin() {
+            clearInterval(timerLista);
+            mostrar('telaPainel', false); mostrar('telaLogin', true);
+        }
+
+        async function entrar(e) {
+            e.preventDefault();
+            const erro = $('loginErro');
+            erro.classList.add('hidden');
+            try {
+                const resp = await fetch('/api/ponto', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        acao: 'consultar', lembrar: true,
+                        matricula: $('loginMatricula').value.trim(), pin: $('loginPin').value
+                    })
+                });
+                const dados = await resp.json().catch(() => ({}));
+                if (!resp.ok) throw new Error(dados.erro || 'Não foi possível entrar.');
+                aparelho = dados.aparelho_token;
+                try { localStorage.setItem(CHAVE, aparelho); } catch (e2) {}
+                $('loginPin').value = '';
+                iniciar();
+            } catch (err) {
+                erro.textContent = err.message;
+                erro.classList.remove('hidden');
+            }
+        }
+
+        async function sair() {
+            if (!confirm('Sair deste aparelho? O aviso de ponto automático também deixará de aparecer aqui.')) return;
+            try { await fetch('/api/ponto', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'desvincular', token: aparelho }) }); } catch (e) {}
+            esquecerAparelho();
+            location.reload();
+        }
+
+        // ---------- lista de conversas ----------
+        function hora(iso) {
+            return new Date(iso).toLocaleTimeString('pt-BR', { timeZone: FUSO, hour: '2-digit', minute: '2-digit' });
+        }
+
+        function aviso(sonoro) {
+            if (sonoro) {
+                try {
+                    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = ctx.createOscillator(), ganho = ctx.createGain();
+                    osc.connect(ganho); ganho.connect(ctx.destination);
+                    osc.frequency.value = 880; ganho.gain.value = 0.08;
+                    osc.start(); osc.stop(ctx.currentTime + 0.18);
+                } catch (e) {}
+            }
+            if (document.hidden) {
+                naoVistas++;
+                document.title = `(${naoVistas}) Nova mensagem - Atendimento`;
+            }
+        }
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) { naoVistas = 0; document.title = tituloOriginal; }
+        });
+
+        async function carregarLista() {
+            const dados = await api({ acao: 'staff_listar' });
+            eu = dados.funcionario;
+            conversas = dados.conversas;
+            $('quemSou').textContent = eu.nome;
+            const chip = $('chipTrabalho');
+            chip.textContent = eu.trabalhando ? 'Em expediente' : 'Fora do expediente';
+            chip.className = 'text-xs px-2.5 py-1 rounded-full ' + (eu.trabalhando ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700');
+            mostrar('avisoExpediente', !eu.trabalhando);
+            assinar(dados.canal);
+
+            // Novidade = conversa nova ou com mensagem nova do cliente (e que não estou olhando agora)
+            const agora = {};
+            let novidade = false;
+            conversas.forEach(c => {
+                agora[c.id] = c.atualizada_em;
+                if (conhecidas && c.ultima_autor === 'cliente' && conhecidas[c.id] !== c.atualizada_em
+                    && !(c.id === atualId && !document.hidden)) novidade = true;
+            });
+            if (novidade) aviso(true);
+            conhecidas = agora;
+
+            desenharLista();
+            atualizarCabecalhoConversa();
+        }
+
+        function desenharLista() {
+            const lista = $('lista');
+            lista.replaceChildren();
+            mostrar('listaVazia', conversas.length === 0);
+            conversas.forEach(c => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.onclick = () => abrirConversa(c.id);
+                const ativa = c.id === atualId;
+                b.className = 'w-full text-left rounded-xl border p-3 transition ' +
+                    (ativa ? 'bg-sage-100 border-sage-200' : 'bg-white border-cream-200 hover:bg-sage-50');
+
+                const linha1 = document.createElement('div');
+                linha1.className = 'flex items-center justify-between gap-2';
+                const nome = document.createElement('span');
+                nome.className = 'text-sm font-semibold text-warmgray-800 truncate';
+                nome.textContent = c.nome;
+                const etiqueta = document.createElement('span');
+                etiqueta.className = 'text-[10px] px-2 py-0.5 rounded-full flex-shrink-0 ' +
+                    (c.status === 'aguardando' ? 'bg-amber-100 text-amber-700' : c.minha ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-600');
+                etiqueta.textContent = c.status === 'aguardando' ? 'Aguardando' : c.minha ? 'Com você' : 'Com ' + (c.atendente || 'colega');
+                linha1.append(nome, etiqueta);
+
+                const previa = document.createElement('p');
+                previa.className = 'text-xs text-warmgray-700 truncate mt-1';
+                previa.textContent = c.ultima || '(sem mensagens)';
+                const quando = document.createElement('p');
+                quando.className = 'text-[10px] text-gray-400 mt-0.5';
+                quando.textContent = hora(c.atualizada_em);
+
+                b.append(linha1, previa, quando);
+                lista.appendChild(b);
+            });
+        }
+
+        // ---------- conversa ----------
+        function voltarLista() {
+            atualId = null;
+            $('colConversa').classList.add('hidden');
+            $('colLista').classList.remove('hidden');
+            desenharLista();
+        }
+
+        async function abrirConversa(id) {
+            atualId = id; ultimoId = 0; vistas = {};
+            $('mensagens').replaceChildren();
+            mostrar('semSelecao', false);
+            $('conversa').classList.remove('hidden'); $('conversa').classList.add('flex');
+            $('colConversa').classList.remove('hidden');
+            if (window.innerWidth < 768) $('colLista').classList.add('hidden');
+            desenharLista();
+            await carregarMensagens(true);
+            $('inputResposta').focus();
+        }
+
+        function desenharMensagem(m) {
+            if (vistas[m.id]) return;
+            vistas[m.id] = true;
+            if (m.id > ultimoId) ultimoId = m.id;
+            const b = document.createElement('div');
+            if (m.autor === 'sistema') {
+                b.className = 'text-center text-xs italic text-gray-400';
+                b.textContent = m.texto;
+            } else {
+                const minha = m.autor === 'funcionario';
+                b.className = 'bolha max-w-[80%] px-3 py-2 rounded-xl ' +
+                    (minha ? 'ml-auto bg-sage-500 text-white rounded-tr-sm' : 'bg-cream-100 text-warmgray-800 rounded-tl-sm');
+                if (minha && m.nome) {
+                    const quem = document.createElement('div');
+                    quem.className = 'text-[10px] font-semibold opacity-80';
+                    quem.textContent = m.nome;
+                    b.appendChild(quem);
+                }
+                b.appendChild(document.createTextNode(m.texto));
+            }
+            $('mensagens').appendChild(b);
+        }
+
+        async function carregarMensagens(rolarFim) {
+            if (atualId === null) return;
+            const id = atualId;
+            const dados = await api({ acao: 'staff_mensagens', conversa_id: id, depois: ultimoId });
+            if (id !== atualId) return;
+            atualInfo = dados.conversa;
+            const caixa = $('mensagens');
+            const noFim = rolarFim || caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 80;
+            dados.mensagens.forEach(desenharMensagem);
+            if (noFim) caixa.scrollTop = caixa.scrollHeight;
+            atualizarCabecalhoConversa();
+        }
+
+        function atualizarCabecalhoConversa() {
+            if (atualId === null || !atualInfo) return;
+            const c = conversas.find(x => x.id === atualId) || atualInfo;
+            $('convNome').textContent = atualInfo.nome;
+            const encerrada = atualInfo.status === 'encerrada';
+            const ocupada = !encerrada && atualInfo.status === 'em_atendimento' && !atualInfo.minha;
+            $('convStatus').textContent = encerrada ? 'Conversa encerrada'
+                : atualInfo.status === 'aguardando' ? 'Aguardando atendente'
+                : atualInfo.minha ? 'Você está atendendo' : 'Em atendimento por ' + (atualInfo.atendente || 'colega');
+
+            const podeResponder = !encerrada && !ocupada && eu && eu.trabalhando;
+            $('inputResposta').disabled = !podeResponder;
+            $('btnResponder').disabled = !podeResponder || enviando;
+            $('btnEncerrar').classList.toggle('hidden', encerrada || ocupada);
+            const av = $('avisoConversa');
+            const texto = encerrada ? 'Esta conversa foi encerrada.'
+                : ocupada ? 'Outro atendente já está nesta conversa.'
+                : (eu && !eu.trabalhando) ? 'Bata o ponto de entrada para responder.' : '';
+            av.textContent = texto;
+            av.classList.toggle('hidden', !texto);
+        }
+
+        async function responder(e) {
+            e.preventDefault();
+            const campo = $('inputResposta');
+            const texto = campo.value.trim();
+            if (!texto || enviando || atualId === null) return;
+            enviando = true; $('btnResponder').disabled = true;
+            try {
+                await api({ acao: 'staff_enviar', conversa_id: atualId, texto });
+                campo.value = '';
+                await carregarMensagens(true);
+                await carregarLista();
+            } catch (err) {
+                const av = $('avisoConversa');
+                av.textContent = err.message; av.classList.remove('hidden');
+            } finally {
+                enviando = false;
+                atualizarCabecalhoConversa();
+                campo.focus();
+            }
+        }
+
+        async function encerrarConversa() {
+            if (!confirm('Encerrar este atendimento?')) return;
+            try {
+                await api({ acao: 'staff_encerrar', conversa_id: atualId });
+                await carregarMensagens(true);
+                await carregarLista();
+            } catch (err) { alert(err.message); }
+        }
+
+        // ---------- tempo real + consulta de segurança ----------
+        function assinar(canal) {
+            if (!canal || canalAssinado === canal) return;
+            try {
+                if (canalRt) supabaseClient.removeChannel(canalRt);
+                canalRt = supabaseClient.channel(canal)
+                    .on('broadcast', { event: 'atualizar' }, () => {
+                        clearTimeout(debounce);
+                        debounce = setTimeout(atualizarTudo, 200);
+                    })
+                    .subscribe((estado) => mostrar('chipAoVivo', estado === 'SUBSCRIBED'));
+                canalAssinado = canal;
+            } catch (e) { mostrar('chipAoVivo', false); }
+        }
+
+        async function atualizarTudo() {
+            try {
+                await carregarLista();
+                if (atualId !== null) await carregarMensagens(false);
+            } catch (e) { /* tenta de novo no próximo ciclo */ }
+        }
+
+        function iniciar() {
+            mostrar('telaLogin', false); mostrar('telaPainel', true);
+            conhecidas = null;
+            atualizarTudo();
+            clearInterval(timerLista);
+            timerLista = setInterval(atualizarTudo, 10000);
+        }
+
+        if (aparelho) iniciar(); else mostrarLogin();
+    </script>
+</body>
+</html>
