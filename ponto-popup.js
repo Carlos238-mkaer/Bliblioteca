@@ -14,7 +14,7 @@
 
   var estilo = document.createElement('style');
   estilo.textContent =
-    '#pp-botao{position:fixed;left:16px;bottom:16px;z-index:2147483000;background:#7a9e7e;color:#fff;border:0;border-radius:999px;padding:10px 16px;font:600 13px Inter,system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}' +
+    '#pp-botao{position:fixed;right:16px;bottom:16px;z-index:2147483000;background:#7a9e7e;color:#fff;border:0;border-radius:999px;padding:10px 16px;font:600 13px Inter,system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}' +
     '#pp-botao:hover{background:#5c7f60}' +
     '#pp-fundo{position:fixed;inset:0;z-index:2147483001;background:rgba(45,43,42,.55);display:flex;align-items:center;justify-content:center;padding:16px}' +
     '#pp-caixa{background:#fff;color:#4a4846;border-radius:16px;max-width:340px;width:100%;padding:24px;text-align:center;font-family:Inter,system-ui,sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.3)}' +
@@ -105,6 +105,10 @@
       opcoes.appendChild(b);
     });
     caixa.appendChild(opcoes);
+
+    var atend = el('a', { href: 'atendimento.html', 'class': 'pp-link' }, '💬 Abrir atendimento aos clientes');
+    atend.style.display = 'block';
+    caixa.appendChild(atend);
 
     var agora = el('button', { type: 'button', 'class': 'pp-link' }, 'Agora não');
     agora.onclick = adiar;
