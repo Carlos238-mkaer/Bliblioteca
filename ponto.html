@@ -84,6 +84,9 @@
 
         <div class="bg-white rounded-2xl border border-cream-200 p-6 shadow-sm">
 
+            <!-- Passo 0: entrando com o aparelho já vinculado -->
+            <div id="passoAuto" class="hidden text-center text-sm text-warmgray-700 py-4">Entrando com o aparelho vinculado...</div>
+
             <!-- Passo 1: identificação -->
             <form id="passoLogin" onsubmit="consultar(event)" class="space-y-3">
                 <input type="text" id="matricula" required autocomplete="username" autocapitalize="none" placeholder="Matrícula" class="w-full text-sm p-2.5 rounded-lg border border-cream-200 focus:ring-2 focus:ring-sage-500/40 outline-none">
@@ -101,7 +104,8 @@
                 <p id="notaAparelho" class="hidden text-xs rounded-lg px-3 py-2 mt-3"></p>
                 <div id="batidasHoje" class="mt-3 mb-4 text-xs text-warmgray-700 space-y-1"></div>
                 <div id="opcoesBatida" class="space-y-2"></div>
-                <button type="button" onclick="reiniciar()" class="w-full text-xs text-warmgray-700 hover:text-sage-600 mt-4">Cancelar</button>
+                <button type="button" id="btnCancelar" onclick="reiniciar()" class="w-full text-xs text-warmgray-700 hover:text-sage-600 mt-4">Cancelar</button>
+                <button type="button" id="btnNaoSouEu" onclick="trocarUsuario()" class="hidden w-full text-xs text-warmgray-700 hover:text-sage-600 mt-4 underline">Não sou eu / trocar de usuário</button>
             </div>
 
             <!-- Passo 3: confirmação -->
@@ -111,7 +115,7 @@
                 </div>
                 <p class="text-sm text-warmgray-800"><strong id="okNome"></strong></p>
                 <p id="okTexto" class="text-lg font-semibold text-sage-800 mt-1"></p>
-                <p class="text-xs text-warmgray-700 mt-3">Esta tela volta ao início sozinha.</p>
+                <p id="okRodape" class="text-xs text-warmgray-700 mt-3">Esta tela volta ao início sozinha.</p>
             </div>
 
             <p id="erro" class="hidden text-xs text-red-500 mt-3 text-center"></p>
@@ -149,7 +153,7 @@
         let timerReinicio = null;
 
         function mostrarPasso(id) {
-            ['passoLogin', 'passoBatida', 'passoOk'].forEach(p => document.getElementById(p).classList.toggle('hidden', p !== id));
+            ['passoAuto', 'passoLogin', 'passoBatida', 'passoOk'].forEach(p => document.getElementById(p).classList.toggle('hidden', p !== id));
             mostrarErro('');
         }
 
@@ -171,7 +175,11 @@
             });
             let dados = null;
             try { dados = await resp.json(); } catch (e) {}
-            if (!resp.ok) throw new Error((dados && dados.erro) || 'Não foi possível falar com o servidor.');
+            if (!resp.ok) {
+                const err = new Error((dados && dados.erro) || 'Não foi possível falar com o servidor.');
+                err.codigo = dados && dados.codigo;
+                throw err;
+            }
             return dados;
         }
 
@@ -225,19 +233,26 @@
                 });
             }
 
-            const opcoesEl = document.getElementById('opcoesBatida');
-            opcoesEl.replaceChildren();
-            dados.opcoes.forEach((op, i) => {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.textContent = op.rotulo;
-                btn.className = (i === 0
-                    ? 'bg-sage-500 hover:bg-sage-600 text-white'
-                    : 'bg-white hover:bg-cream-50 border border-cream-200 text-warmgray-700')
-                    + ' w-full text-sm font-medium py-3 rounded-lg transition disabled:opacity-60';
-                btn.onclick = () => registrar(op.tipo, btn);
-                opcoesEl.appendChild(btn);
-            });
+            // Se o último registro de hoje foi a saída, o expediente acabou: evita bater "entrada" sem querer
+            const ultimaHoje = dados.hoje[dados.hoje.length - 1];
+            if (ultimaHoje && ultimaHoje.tipo === 'saida') {
+                const opcoesEl = document.getElementById('opcoesBatida');
+                opcoesEl.replaceChildren();
+                const aviso = document.createElement('p');
+                aviso.className = 'text-sm text-center text-warmgray-800 mb-3';
+                aviso.textContent = 'Seu expediente de hoje já foi encerrado. Até amanhã! 👋';
+                const outra = document.createElement('button');
+                outra.type = 'button';
+                outra.className = 'w-full text-xs text-warmgray-700 hover:text-sage-600 underline';
+                outra.textContent = 'Preciso registrar outra entrada hoje';
+                outra.onclick = () => renderOpcoes(dados.opcoes);
+                opcoesEl.append(aviso, outra);
+            } else {
+                renderOpcoes(dados.opcoes);
+            }
+            const vinculadoAgora = !!(credenciais && credenciais.token);
+            document.getElementById('btnCancelar').classList.toggle('hidden', vinculadoAgora);
+            document.getElementById('btnNaoSouEu').classList.toggle('hidden', !vinculadoAgora);
             const nota = document.getElementById('notaAparelho');
             if (dados.__quis_lembrar) {
                 nota.classList.remove('hidden');
@@ -254,28 +269,95 @@
             mostrarPasso('passoBatida');
         }
 
+        function renderOpcoes(opcoes) {
+            const opcoesEl = document.getElementById('opcoesBatida');
+            opcoesEl.replaceChildren();
+            opcoes.forEach((op, i) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = op.rotulo;
+                btn.className = (i === 0
+                    ? 'bg-sage-500 hover:bg-sage-600 text-white'
+                    : 'bg-white hover:bg-cream-50 border border-cream-200 text-warmgray-700')
+                    + ' w-full text-sm font-medium py-3 rounded-lg transition disabled:opacity-60';
+                btn.onclick = () => registrar(op.tipo, btn);
+                opcoesEl.appendChild(btn);
+            });
+        }
+
+        // Depois da entrada e da volta do intervalo, o funcionário vai direto atender os clientes
+        const TIPOS_QUE_ABREM_ATENDIMENTO = ['entrada', 'volta_intervalo'];
+        function irParaAtendimento() { window.location.href = '/atendimento.html'; }
+
         async function registrar(tipo, btn) {
             document.querySelectorAll('#opcoesBatida button').forEach(b => b.disabled = true);
             try {
                 const dados = await chamar({ acao: 'registrar', tipo, ...credenciais });
                 document.getElementById('okNome').textContent = dados.funcionario.nome;
                 document.getElementById('okTexto').textContent = `${dados.registro.rotulo} às ${hora(dados.registro.registrado_em)}`;
-                credenciais = null;
+                const vinculado = !!(credenciais && credenciais.token);
+                credenciais = vinculado ? credenciais : null;
                 mostrarPasso('passoOk');
-                timerReinicio = setTimeout(reiniciar, 6000);
+                if (TIPOS_QUE_ABREM_ATENDIMENTO.includes(tipo)) {
+                    document.getElementById('okRodape').textContent = 'Abrindo o atendimento aos clientes...';
+                    timerReinicio = setTimeout(irParaAtendimento, 1500);
+                } else {
+                    document.getElementById('okRodape').textContent = 'Esta tela volta ao início sozinha.';
+                    timerReinicio = setTimeout(reiniciar, 6000);
+                }
             } catch (err) {
                 document.querySelectorAll('#opcoesBatida button').forEach(b => b.disabled = false);
                 mostrarErro(err.message);
             }
         }
 
-        function reiniciar() {
-            clearTimeout(timerReinicio);
+        function tokenSalvo() {
+            try { return localStorage.getItem('ponto_aparelho_token') || null; } catch (e) { return null; }
+        }
+
+        function mostrarLogin(mensagem) {
             credenciais = null;
             document.getElementById('passoLogin').reset();
             mostrarPasso('passoLogin');
+            if (mensagem) mostrarErro(mensagem);
             document.getElementById('matricula').focus();
         }
+
+        // Aparelho já vinculado: entra direto, sem pedir matrícula e PIN de novo
+        async function entrarComAparelho() {
+            const token = tokenSalvo();
+            if (!token) { mostrarLogin(); return; }
+            mostrarPasso('passoAuto');
+            try {
+                credenciais = { token };
+                const dados = await chamar({ acao: 'consultar', token });
+                dados.__quis_lembrar = true;
+                dados.__vinculado = true;
+                montarPassoBatida(dados);
+            } catch (err) {
+                if (err.codigo === 'aparelho_invalido') {
+                    try { localStorage.removeItem('ponto_aparelho_token'); } catch (e) {}
+                    mostrarLogin('Este aparelho não está mais vinculado. Entre com matrícula e PIN.');
+                } else {
+                    mostrarLogin(err.message);
+                }
+            }
+        }
+
+        function reiniciar() {
+            clearTimeout(timerReinicio);
+            if (tokenSalvo()) entrarComAparelho(); else mostrarLogin();
+        }
+
+        async function trocarUsuario() {
+            clearTimeout(timerReinicio);
+            const token = tokenSalvo();
+            if (token) { try { await chamar({ acao: 'desvincular', token }); } catch (e) {} }
+            try { localStorage.removeItem('ponto_aparelho_token'); } catch (e) {}
+            mostrarLogin();
+        }
+
+        entrarComAparelho();
     </script>
 </body>
 </html>
