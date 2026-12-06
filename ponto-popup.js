@@ -106,7 +106,7 @@
     });
     caixa.appendChild(opcoes);
 
-    var atend = el('a', { href: 'atendimento.html', 'class': 'pp-link' }, '💬 Abrir atendimento aos clientes');
+    var atend = el('a', { href: '/atendimento.html', 'class': 'pp-link' }, '💬 Abrir atendimento aos clientes');
     atend.style.display = 'block';
     caixa.appendChild(atend);
 
@@ -127,12 +127,18 @@
     opcoes.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
     var antigo = caixa.querySelector('#pp-erro'); if (antigo) antigo.remove();
     chamar({ acao: 'registrar', tipo: tipo }).then(function (r) {
+      // Depois da entrada e da volta do intervalo, vai direto para o atendimento aos clientes
+      var abreAtendimento = (tipo === 'entrada' || tipo === 'volta_intervalo');
       caixa.replaceChildren(
         el('h2', null, '✔ ' + r.registro.rotulo),
         el('div', { id: 'pp-hora' }, hora(r.registro.registrado_em)),
-        el('p', { id: 'pp-info' }, 'Ponto registrado, ' + r.funcionario.nome + '.')
+        el('p', { id: 'pp-info' }, 'Ponto registrado, ' + r.funcionario.nome + '.' + (abreAtendimento ? ' Abrindo o atendimento...' : ''))
       );
-      setTimeout(function () { fechar(); carregar(false); }, 2500);
+      if (abreAtendimento) {
+        setTimeout(function () { window.location.href = '/atendimento.html'; }, 1500);
+      } else {
+        setTimeout(function () { fechar(); carregar(false); }, 2500);
+      }
     }).catch(function (err) {
       opcoes.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
       caixa.appendChild(el('p', { id: 'pp-erro' }, err.message));
